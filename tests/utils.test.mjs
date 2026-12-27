@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { isFirebaseConfigValid, normalizeLocationInput, sortLocations } from '../utils.mjs';
+
+test('akzeptiert eine vollständige Firebase-Konfiguration', () => {
+  assert.equal(isFirebaseConfigValid({
+    apiKey: 'api-key',
+    authDomain: 'mapdrifter.firebaseapp.com',
+    projectId: 'mapdrifter',
+    appId: 'app-id'
+  }), true);
+});
+
+test('lehnt Platzhalter und unvollständige Firebase-Konfiguration ab', () => {
+  assert.equal(isFirebaseConfigValid({
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID'
+  }), false);
+  assert.equal(isFirebaseConfigValid({ projectId: 'mapdrifter' }), false);
+});
+
+test('normalisiert Ortsdaten', () => {
+  assert.deepEqual(normalizeLocationInput({
+    name: '  Zaragoza ',
+    note: '  Aussichtsplattform  ',
+    latitude: '41.6488',
+    longitude: '-0.8891'
+  }), {
+    name: 'Zaragoza',
+    note: 'Aussichtsplattform',
+    latitude: 41.6488,
+    longitude: -0.8891
+  });
+});
+
+test('verlangt einen Namen und eine Position', () => {
+  assert.throws(() => normalizeLocationInput({ name: ' ', latitude: 1, longitude: 2 }), /Namen/);
+  assert.throws(() => normalizeLocationInput({ name: 'Ort', latitude: '', longitude: '' }), /Position/);
+});
+
+test('validiert Koordinatenbereiche', () => {
+  assert.throws(() => normalizeLocationInput({ name: 'Ort', latitude: 91, longitude: 2 }), /Breitengrad/);
+  assert.throws(() => normalizeLocationInput({ name: 'Ort', latitude: 1, longitude: 181 }), /Längengrad/);
+});
+
+test('sortiert Orte ohne die Eingabe zu verändern', () => {
+  const locations = [{ name: 'Zürich' }, { name: 'augsburg' }, { name: 'Berlin' }];
+  const sorted = sortLocations(locations);
+  assert.deepEqual(sorted.map((location) => location.name), ['augsburg', 'Berlin', 'Zürich']);
+  assert.deepEqual(locations.map((location) => location.name), ['Zürich', 'augsburg', 'Berlin']);
+});

@@ -1,1 +1,38 @@
 # driftmap
+
+Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authentication und Ortverwaltung in Firestore.
+
+## Funktionen
+
+- Nur nach Google-Login nutzbar
+- Orte per Klick auf der OpenStreetMap-Karte markieren
+- Namen und optionale Notizen speichern
+- Orte in einer Liste anzeigen und auf der Karte finden
+- Namen, Notizen und Position über den Marker bearbeiten
+- Orte löschen
+- Firestore-Speicherung getrennt pro Google-Konto
+
+## Firebase einrichten
+
+1. In der Firebase Console ein neues Projekt mit dem Namen `Mapdrifter` erstellen.
+2. Unter **Authentication → Sign-in method** den Anbieter **Google** aktivieren.
+3. Unter **Authentication → Settings → Authorized domains** `simonwalk78-beep.github.io` hinzufügen.
+4. Eine **Firestore Database** erstellen.
+5. Eine Web-App zum Projekt hinzufügen und deren Werte in `firebase-config.js` eintragen.
+6. Den Inhalt von `firestore.rules` unter **Firestore → Rules** übernehmen und veröffentlichen.
+
+Die Firebase-Werte nicht in Issues oder Pull Requests posten.
+
+## GitHub Pages aktivieren
+
+1. Repository-Einstellungen öffnen.
+2. Unter **Pages → Build and deployment → Source** **Deploy from a branch** wählen.
+3. Branch `main` und Ordner `(root)` auswählen und speichern.
+
+## Lokale Checks
+
+```bash
+node --test tests/utils.test.mjs
+node --check app.mjs
+node --check utils.mjs
+```
