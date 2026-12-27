@@ -1,0 +1,383 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getFirestore,
+  onSnapshot,
+  serverTimestamp,
+  setDoc
+} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
+import { isFirebaseConfigValid, normalizeLocationInput, sortLocations } from './utils.mjs';
+
+const byId = (id) => document.getElementById(id);
+const ui = {
+  loginView: byId('loginView'),
+  loginButton: byId('loginButton'),
+  loginStatus: byId('loginStatus'),
+  appView: byId('appView'),
+  userEmail: byId('userEmail'),
+  logoutButton: byId('logoutButton'),
+  addLocationButton: byId('addLocationButton'),
+  statusText: byId('statusText'),
+  locationList: byId('locationList'),
+  emptyListText: byId('emptyListText'),
+  locationDialog: byId('locationDialog'),
+  locationForm: byId('locationForm'),
+  dialogTitle: byId('dialogTitle'),
+  locationName: byId('locationName'),
+  locationNote: byId('locationNote'),
+  locationLatitude: byId('locationLatitude'),
+  locationLongitude: byId('locationLongitude'),
+  formError: byId('formError'),
+  cancelDialogButton: byId('cancelDialogButton')
+};
+
+let auth = null;
+let db = null;
+let map = null;
+let currentUser = null;
+let unsubscribeLocations = null;
+let locations = [];
+let placementMode = false;
+let draftMarker = null;
+let editingId = null;
+const markers = new Map();
+
+function setStatus(message, isError = false) {
+  ui.statusText.textContent = message;
+  ui.statusText.classList.toggle('error', isError);
+}
+
+function clearDraftMarker() {
+  if (draftMarker && map) {
+    map.removeLayer(draftMarker);
+  }
+  draftMarker = null;
+}
+
+function ensureMap() {
+  if (!window.L) {
+    setStatus('Die Kartenbibliothek konnte nicht geladen werden.', true);
+    return;
+  }
+
+  if (!map) {
+    map = window.L.map('map').setView([51.1657, 10.4515], 6);
+    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
+    }).addTo(map);
+    map.on('click', handleMapClick);
+  }
+
+  window.requestAnimationFrame(() => map.invalidateSize());
+}
+
+function handleMapClick(event) {
+  if (!placementMode || !currentUser) {
+    return;
+  }
+
+  placementMode = false;
+  setStatus('');
+  openLocationDialog(null, event.latlng);
+}
+
+function openLocationDialog(location = null, position = null) {
+  editingId = location?.id ?? null;
+  ui.dialogTitle.textContent = location ? 'Ort bearbeiten' : 'Ort hinzufügen';
+  ui.locationName.value = location?.name ?? '';
+  ui.locationNote.value = location?.note ?? '';
+  ui.locationLatitude.value = location?.latitude ?? position?.lat ?? '';
+  ui.locationLongitude.value = location?.longitude ?? position?.lng ?? '';
+  ui.formError.textContent = '';
+  clearDraftMarker();
+
+  if (!location && position && map) {
+    draftMarker = window.L.marker([position.lat, position.lng], { draggable: true }).addTo(map);
+    draftMarker.on('dragend', () => {
+      const nextPosition = draftMarker.getLatLng();
+      ui.locationLatitude.value = nextPosition.lat;
+      ui.locationLongitude.value = nextPosition.lng;
+    });
+  }
+
+  if (!ui.locationDialog.open) {
+    ui.locationDialog.showModal();
+  }
+}
+
+function focusLocation(location) {
+  ensureMap();
+  if (!map) {
+    return;
+  }
+
+  map.setView([location.latitude, location.longitude], Math.max(map.getZoom(), 12));
+  markers.get(location.id)?.openTooltip();
+}
+
+async function handleMarkerDrag(id, marker) {
+  if (!currentUser) {
+    return;
+  }
+
+  const position = marker.getLatLng();
+  setStatus('Position wird gespeichert …');
+
+  try {
+    await setDoc(
+      doc(db, 'users', currentUser.uid, 'locations', id),
+      { latitude: position.lat, longitude: position.lng, updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+    setStatus('Position gespeichert.');
+  } catch (error) {
+    setStatus(`Fehler: ${error.message}`, true);
+  }
+}
+
+function syncMarkers() {
+  if (!map) {
+    return;
+  }
+
+  const visibleIds = new Set(locations.map((location) => location.id));
+  for (const [id, marker] of markers) {
+    if (!visibleIds.has(id)) {
+      map.removeLayer(marker);
+      markers.delete(id);
+    }
+  }
+
+  for (const location of locations) {
+    let marker = markers.get(location.id);
+    if (!marker) {
+      marker = window.L.marker([location.latitude, location.longitude], { draggable: true }).addTo(map);
+      marker.on('click', () => {
+        const currentLocation = locations.find((item) => item.id === location.id);
+        if (currentLocation) {
+          openLocationDialog(currentLocation);
+        }
+      });
+      marker.on('dragend', () => handleMarkerDrag(location.id, marker));
+      markers.set(location.id, marker);
+    } else {
+      marker.setLatLng([location.latitude, location.longitude]);
+    }
+
+    if (marker.getTooltip()) {
+      marker.setTooltipContent(location.name);
+    } else {
+      marker.bindTooltip(location.name);
+    }
+  }
+}
+
+function renderLocations() {
+  const sortedLocations = sortLocations(locations);
+  ui.locationList.replaceChildren();
+  ui.emptyListText.classList.toggle('hidden', sortedLocations.length > 0);
+
+  for (const location of sortedLocations) {
+    const item = document.createElement('li');
+    item.className = 'location-item';
+
+    const nameButton = document.createElement('button');
+    nameButton.type = 'button';
+    nameButton.className = 'location-name';
+    nameButton.textContent = location.name;
+    nameButton.addEventListener('click', () => focusLocation(location));
+
+    const note = document.createElement('p');
+    note.className = 'location-note';
+    note.textContent = location.note || 'Keine Notiz';
+
+    const coordinates = document.createElement('p');
+    coordinates.className = 'location-coordinates';
+    coordinates.textContent = `${location.latitude}, ${location.longitude}`;
+
+    const actions = document.createElement('div');
+    actions.className = 'location-actions';
+
+    const editButton = document.createElement('button');
+    editButton.type = 'button';
+    editButton.className = 'secondary';
+    editButton.textContent = 'Bearbeiten';
+    editButton.addEventListener('click', () => openLocationDialog(location));
+
+    const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
+    deleteButton.textContent = 'Löschen';
+    deleteButton.addEventListener('click', () => deleteLocation(location));
+
+    actions.append(editButton, deleteButton);
+    item.append(nameButton, note, coordinates, actions);
+    ui.locationList.append(item);
+  }
+
+  syncMarkers();
+}
+
+async function deleteLocation(location) {
+  if (!currentUser || !window.confirm(`Ort „${location.name}“ löschen?`)) {
+    return;
+  }
+
+  try {
+    await deleteDoc(doc(db, 'users', currentUser.uid, 'locations', location.id));
+    setStatus('Ort gelöscht.');
+  } catch (error) {
+    setStatus(`Fehler: ${error.message}`, true);
+  }
+}
+
+function subscribeToLocations() {
+  if (unsubscribeLocations) {
+    unsubscribeLocations();
+  }
+
+  const locationsCollection = collection(db, 'users', currentUser.uid, 'locations');
+  unsubscribeLocations = onSnapshot(
+    locationsCollection,
+    (snapshot) => {
+      locations = snapshot.docs.map((documentSnapshot) => ({
+        id: documentSnapshot.id,
+        ...documentSnapshot.data()
+      }));
+      renderLocations();
+    },
+    (error) => setStatus(`Firestore-Fehler: ${error.message}`, true)
+  );
+}
+
+function clearLocations() {
+  locations = [];
+  if (map) {
+    for (const marker of markers.values()) {
+      map.removeLayer(marker);
+    }
+  }
+  markers.clear();
+  ui.locationList.replaceChildren();
+  ui.emptyListText.classList.remove('hidden');
+}
+
+function handleAuthStateChanged(user) {
+  currentUser = user;
+
+  if (user) {
+    ui.loginView.classList.add('hidden');
+    ui.appView.classList.remove('hidden');
+    ui.userEmail.textContent = user.email || user.uid;
+    ensureMap();
+    subscribeToLocations();
+    return;
+  }
+
+  if (unsubscribeLocations) {
+    unsubscribeLocations();
+    unsubscribeLocations = null;
+  }
+  clearLocations();
+  setStatus('');
+  ui.appView.classList.add('hidden');
+  ui.loginView.classList.remove('hidden');
+}
+
+ui.loginButton.addEventListener('click', async () => {
+  if (!auth) {
+    return;
+  }
+
+  ui.loginButton.disabled = true;
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+  } catch (error) {
+    ui.loginStatus.textContent = `Anmeldung fehlgeschlagen: ${error.message}`;
+  } finally {
+    ui.loginButton.disabled = false;
+  }
+});
+
+ui.logoutButton.addEventListener('click', async () => {
+  if (auth) {
+    await signOut(auth);
+  }
+});
+
+ui.addLocationButton.addEventListener('click', () => {
+  if (!currentUser || !map) {
+    return;
+  }
+
+  clearDraftMarker();
+  placementMode = true;
+  setStatus('Klicke auf die Karte, um die Position des neuen Ortes zu wählen.');
+});
+
+ui.cancelDialogButton.addEventListener('click', () => ui.locationDialog.close());
+
+ui.locationDialog.addEventListener('close', () => {
+  editingId = null;
+  placementMode = false;
+  clearDraftMarker();
+});
+
+ui.locationForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!currentUser) {
+    return;
+  }
+
+  const id = editingId;
+  try {
+    const data = normalizeLocationInput({
+      name: ui.locationName.value,
+      note: ui.locationNote.value,
+      latitude: ui.locationLatitude.value,
+      longitude: ui.locationLongitude.value
+    });
+
+    setStatus('Ort wird gespeichert …');
+    if (id) {
+      await setDoc(
+        doc(db, 'users', currentUser.uid, 'locations', id),
+        { ...data, updatedAt: serverTimestamp() },
+        { merge: true }
+      );
+    } else {
+      await addDoc(collection(db, 'users', currentUser.uid, 'locations'), {
+        ...data,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    ui.locationDialog.close();
+    setStatus('Ort gespeichert.');
+  } catch (error) {
+    ui.formError.textContent = error.message;
+  }
+});
+
+const firebaseConfig = window.FIREBASE_CONFIG;
+if (!isFirebaseConfigValid(firebaseConfig)) {
+  ui.loginStatus.textContent = 'Firebase-Konfiguration fehlt oder ist unvollständig. Bitte die Schritte in README.md befolgen.';
+} else {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getFirestore(app);
+  ui.loginButton.disabled = false;
+  ui.loginStatus.textContent = '';
+  onAuthStateChanged(auth, handleAuthStateChanged);
+}
