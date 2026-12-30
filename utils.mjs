@@ -1,5 +1,14 @@
 const REQUIRED_CONFIG_KEYS = ['apiKey', 'authDomain', 'projectId', 'appId'];
 
+export const ALLOWED_EMAIL = 'simon.walk78@gmail.com';
+
+export function isAllowedUser(user) {
+  return Boolean(
+    user?.emailVerified &&
+    String(user?.email || '').trim().toLowerCase() === ALLOWED_EMAIL
+  );
+}
+
 export function isFirebaseConfigValid(config) {
   if (!config || typeof config !== 'object') {
     return false;

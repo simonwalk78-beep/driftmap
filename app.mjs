@@ -16,7 +16,7 @@ import {
   serverTimestamp,
   setDoc
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { isFirebaseConfigValid, normalizeLocationInput, sortLocations } from './utils.mjs';
+import { isFirebaseConfigValid, isAllowedUser, normalizeLocationInput, sortLocations } from './utils.mjs';
 
 const byId = (id) => document.getElementById(id);
 const ui = {
@@ -273,9 +273,16 @@ function clearLocations() {
 }
 
 function handleAuthStateChanged(user) {
+  if (user && !isAllowedUser(user)) {
+    ui.loginStatus.textContent = 'Zugriff nicht erlaubt. Bitte mit dem freigegebenen Google-Konto anmelden.';
+    signOut(auth).catch(() => {});
+    user = null;
+  }
+
   currentUser = user;
 
   if (user) {
+    ui.loginStatus.textContent = '';
     ui.loginView.classList.add('hidden');
     ui.appView.classList.remove('hidden');
     ui.userEmail.textContent = user.email || user.uid;

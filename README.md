@@ -4,7 +4,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 ## Funktionen
 
-- Nur nach Google-Login nutzbar
+- Nur für das freigegebene Google-Konto nutzbar
 - Orte per Klick auf der OpenStreetMap-Karte markieren
 - Namen und optionale Notizen speichern
 - Orte in einer Liste anzeigen und auf der Karte finden
@@ -22,6 +22,10 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 6. Den Inhalt von `firestore.rules` unter **Firestore → Rules** übernehmen und veröffentlichen.
 
 Die Firebase-Werte nicht in Issues oder Pull Requests posten.
+
+## Zugriffsbeschränkung
+
+Nur `simon.walk78@gmail.com` kann driftmap verwenden. Andere Google-Konten werden in der App abgemeldet; die Firestore-Regeln blockieren zusätzlich den Datenzugriff. Die Adresse ist in `utils.mjs` und `firestore.rules` hinterlegt.
 
 ## GitHub Pages aktivieren
 
