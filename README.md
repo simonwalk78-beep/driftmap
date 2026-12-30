@@ -12,6 +12,10 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 - Orte löschen
 - Firestore-Speicherung getrennt pro Google-Konto
 
+## Karte
+
+Die Karte verwendet beschriftungsfreie Kacheln auf OpenStreetMap-Basis. Ortsnamen und optionale Texte sind auf der Karte ausgeblendet. Die erforderlichen Quellenangaben zu OpenStreetMap und CARTO bleiben sichtbar.
+
 ## Firebase einrichten
 
 1. In der Firebase Console ein neues Projekt mit dem Namen `Mapdrifter` erstellen.
