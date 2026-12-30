@@ -1,6 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isFirebaseConfigValid, normalizeLocationInput, sortLocations } from '../utils.mjs';
+import {
+  ALLOWED_EMAIL,
+  isAllowedUser,
+  isFirebaseConfigValid,
+  normalizeLocationInput,
+  sortLocations
+} from '../utils.mjs';
 
 test('akzeptiert eine vollständige Firebase-Konfiguration', () => {
   assert.equal(isFirebaseConfigValid({
@@ -19,6 +25,18 @@ test('lehnt Platzhalter und unvollständige Firebase-Konfiguration ab', () => {
     appId: 'YOUR_APP_ID'
   }), false);
   assert.equal(isFirebaseConfigValid({ projectId: 'mapdrifter' }), false);
+});
+
+test('erlaubt das freigegebene Google-Konto', () => {
+  assert.equal(ALLOWED_EMAIL, 'simon.walk78@gmail.com');
+  assert.equal(isAllowedUser({ email: 'simon.walk78@gmail.com', emailVerified: true }), true);
+  assert.equal(isAllowedUser({ email: 'Simon.Walk78@Gmail.com', emailVerified: true }), true);
+});
+
+test('lehnt andere oder nicht verifizierte Konten ab', () => {
+  assert.equal(isAllowedUser({ email: 'andere@example.com', emailVerified: true }), false);
+  assert.equal(isAllowedUser({ email: 'simon.walk78@gmail.com', emailVerified: false }), false);
+  assert.equal(isAllowedUser(null), false);
 });
 
 test('normalisiert Ortsdaten', () => {
