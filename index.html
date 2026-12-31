@@ -55,12 +55,32 @@
       <div class="menu-section menu-actions">
         <button id="leaveBuildingButton" type="button" disabled>Gebäude verlassen</button>
         <button id="addLocationButton" type="button">Ort hinzufügen</button>
+        <button id="debugButton" type="button" class="secondary">Debug öffnen</button>
       </div>
 
       <div class="menu-section">
         <h3>Deine Orte</h3>
         <p id="emptyListText">Noch keine Orte gespeichert.</p>
         <ul id="locationList"></ul>
+      </div>
+    </aside>
+
+    <aside id="debugPanel" class="debug-panel hidden" aria-label="Debug-Interface">
+      <div class="debug-header">
+        <h2>Debug</h2>
+        <button id="debugCloseButton" type="button" class="secondary">Schließen</button>
+      </div>
+      <div class="menu-section menu-actions">
+        <button id="debugGpsButton" type="button">GPS jetzt bestimmen</button>
+        <button id="debugClearButton" type="button" class="secondary">Log leeren</button>
+      </div>
+      <div class="menu-section">
+        <h3>Werte</h3>
+        <dl id="debugValues" class="debug-values"></dl>
+      </div>
+      <div class="menu-section">
+        <h3>Ereignislog</h3>
+        <ol id="debugLog" class="debug-log"></ol>
       </div>
     </aside>
 

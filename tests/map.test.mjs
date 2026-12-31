@@ -72,6 +72,15 @@ test('enthält GPS-Start und zwei Speicher-Slots', () => {
   assert.match(app, /loadSlot2Button/);
 });
 
+test('enthält GPS-Debug-Interface und Ereignisprotokoll', () => {
+  for (const id of ['debugPanel', 'debugValues', 'debugLog', 'debugGpsButton', 'debugClearButton']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(app, /debugLog/);
+  assert.match(app, /getGeolocationErrorMessage/);
+  assert.match(app, /refreshGeolocationPermission/);
+});
+
 test('Firestore-Regeln enthalten Speicher-Slots', () => {
   assert.match(rules, /saves/);
 });

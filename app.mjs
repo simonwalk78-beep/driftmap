@@ -22,6 +22,7 @@ import {
   featureContainsPoint,
   FLEE_MOVEMENT_COST,
   findPathAroundObstacles,
+  getGeolocationErrorMessage,
   isAllowedUser,
   isCombatWon,
   isFirebaseConfigValid,
@@ -63,6 +64,13 @@ const ui = {
   menuButton: byId('menuButton'),
   menuCloseButton: byId('menuCloseButton'),
   menuPanel: byId('menuPanel'),
+  debugButton: byId('debugButton'),
+  debugPanel: byId('debugPanel'),
+  debugCloseButton: byId('debugCloseButton'),
+  debugGpsButton: byId('debugGpsButton'),
+  debugClearButton: byId('debugClearButton'),
+  debugValues: byId('debugValues'),
+  debugLog: byId('debugLog'),
   versionLabel: byId('versionLabel'),
   inventoryFood: byId('inventoryFood'),
   inventoryWeapon: byId('inventoryWeapon'),
@@ -100,10 +108,138 @@ let gameStartInitialized = false;
 let locationPermissionRequested = false;
 let inventory = { food: 0, weapon: 0 };
 let movementUnits = 0;
+let lastLoadedSaveSlot = null;
+const debugEvents = [];
+const gpsDebug = {
+  supported: typeof navigator !== 'undefined' && Boolean(navigator.geolocation),
+  permission: 'nicht geprüft',
+  status: 'nicht angefragt',
+  latitude: null,
+  longitude: null,
+  accuracy: null,
+  timestamp: null,
+  errorCode: null,
+  errorMessage: null
+};
+
+function formatDebugNumber(value, digits = 6) {
+  return typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : '—';
+}
+
+function renderDebugValues() {
+  if (!ui.debugValues || ui.debugPanel.classList.contains('hidden')) {
+    return;
+  }
+
+  const player = playerMarker?.getLngLat();
+  const center = map?.getCenter();
+  const values = {
+    'Sichere Verbindung': window.isSecureContext ? 'Ja' : 'Nein',
+    'Protokoll': window.location.protocol,
+    'GPS unterstützt': gpsDebug.supported ? 'Ja' : 'Nein',
+    'GPS-Berechtigung': gpsDebug.permission,
+    'GPS-Status': gpsDebug.status,
+    'GPS-Fehlercode': gpsDebug.errorCode ?? '—',
+    'GPS Breitengrad': formatDebugNumber(gpsDebug.latitude),
+    'GPS Längengrad': formatDebugNumber(gpsDebug.longitude),
+    'GPS-Genauigkeit': gpsDebug.accuracy === null ? '—' : `${formatDebugNumber(gpsDebug.accuracy, 1)} m`,
+    'GPS-Zeit': gpsDebug.timestamp ? new Date(gpsDebug.timestamp).toLocaleString('de-DE') : '—',
+    'GPS-Fehler': gpsDebug.errorMessage || '—',
+    'Konto': currentUser?.email || 'nicht angemeldet',
+    'Karte': map ? 'geladen' : 'nicht geladen',
+    'Karten-Zentrum': center ? `${formatDebugNumber(center.lat)}, ${formatDebugNumber(center.lng)}` : '—',
+    'Karten-Zoom': map ? map.getZoom().toFixed(2) : '—',
+    'Spieler-Position': player ? `${formatDebugNumber(player.lat)}, ${formatDebugNumber(player.lng)}` : '—',
+    'Nahrung': inventory.food,
+    'Waffen': inventory.weapon,
+    'Wegeneinheiten': `${movementUnits}/${MOVEMENT_UNITS_PER_FOOD}`,
+    'Gebäude': isInsideBuilding ? 'innen' : 'außen',
+    'Letzter Slot': lastLoadedSaveSlot || 'keiner',
+    'Ereignisse': debugEvents.length
+  };
+
+  ui.debugValues.replaceChildren();
+  for (const [label, value] of Object.entries(values)) {
+    const term = document.createElement('dt');
+    const description = document.createElement('dd');
+    term.textContent = label;
+    description.textContent = String(value);
+    ui.debugValues.append(term, description);
+  }
+}
+
+function renderDebugLog() {
+  if (!ui.debugLog || ui.debugPanel.classList.contains('hidden')) {
+    return;
+  }
+
+  ui.debugLog.replaceChildren();
+  for (const entry of debugEvents) {
+    const item = document.createElement('li');
+    const time = document.createElement('time');
+    const message = document.createElement('span');
+    time.textContent = new Date(entry.timestamp).toLocaleTimeString('de-DE');
+    message.textContent = `[${entry.category}] ${entry.message}`;
+    item.append(time, message);
+    if (entry.details) {
+      const details = document.createElement('code');
+      details.textContent = JSON.stringify(entry.details);
+      item.append(details);
+    }
+    ui.debugLog.append(item);
+  }
+}
+
+function debugLog(category, message, details = null) {
+  const entry = { timestamp: new Date().toISOString(), category, message };
+  if (details && Object.keys(details).length) {
+    entry.details = details;
+  }
+  debugEvents.unshift(entry);
+  if (debugEvents.length > 200) {
+    debugEvents.length = 200;
+  }
+  renderDebugLog();
+  renderDebugValues();
+}
+
+function setDebugPanelOpen(open) {
+  ui.debugPanel.classList.toggle('hidden', !open);
+  if (open) {
+    ui.menuPanel.classList.add('hidden');
+    renderDebugValues();
+    renderDebugLog();
+  }
+  debugLog('debug', open ? 'Debug-Interface geöffnet' : 'Debug-Interface geschlossen');
+}
+
+async function refreshGeolocationPermission() {
+  if (!navigator.permissions?.query) {
+    gpsDebug.permission = 'nicht unterstützt';
+    renderDebugValues();
+    return;
+  }
+
+  try {
+    const status = await navigator.permissions.query({ name: 'geolocation' });
+    gpsDebug.permission = status.state;
+    status.onchange = () => {
+      gpsDebug.permission = status.state;
+      debugLog('gps', `Berechtigungsstatus: ${status.state}`);
+    };
+  } catch {
+    gpsDebug.permission = 'unbekannt';
+    debugLog('gps', 'Berechtigungsstatus konnte nicht abgefragt werden');
+  }
+  renderDebugValues();
+}
 
 function setStatus(message, isError = false) {
   ui.statusText.textContent = message;
   ui.statusText.classList.toggle('error', isError);
+  if (message) {
+    debugLog(isError ? 'error' : 'status', message);
+  }
 }
 
 function clearDraftMarker() {
@@ -148,13 +284,17 @@ async function ensureMap() {
       map.addControl(new window.maplibregl.AttributionControl({ compact: true }));
       map.on('click', handleMapClick);
       map.on('load', () => {
+        debugLog('map', 'Karte geladen');
         ensurePlayerMarker();
         map.resize();
         syncMarkers();
         initializeGameStart();
+        renderDebugValues();
       });
+      map.on('move', renderDebugValues);
       map.on('error', (event) => {
         if (event?.error) {
+          debugLog('map', `Kartenfehler: ${event.error.message}`);
           setStatus(`Kartenfehler: ${event.error.message}`, true);
         }
       });
@@ -193,24 +333,66 @@ function ensurePlayerMarker() {
 }
 
 function requestGpsPosition() {
-  if (!navigator.geolocation) {
-    setStatus('GPS nicht verfügbar. Starte in Berlin.');
+  gpsDebug.supported = Boolean(navigator.geolocation);
+  gpsDebug.errorCode = null;
+  gpsDebug.errorMessage = null;
+
+  if (window.isSecureContext === false) {
+    gpsDebug.status = 'Fehler';
+    gpsDebug.errorMessage = 'GPS benötigt eine sichere Verbindung (HTTPS oder localhost).';
+    debugLog('gps', gpsDebug.errorMessage);
+    setStatus(gpsDebug.errorMessage, true);
     return;
   }
 
+  if (!gpsDebug.supported) {
+    gpsDebug.status = 'Fehler';
+    gpsDebug.errorMessage = 'GPS wird von diesem Browser nicht unterstützt.';
+    debugLog('gps', gpsDebug.errorMessage);
+    setStatus(gpsDebug.errorMessage, true);
+    return;
+  }
+
+  gpsDebug.status = 'wird bestimmt';
+  debugLog('gps', 'GPS-Abfrage gestartet', { secureContext: window.isSecureContext });
+  void refreshGeolocationPermission();
   setStatus('GPS-Position wird bestimmt …');
   navigator.geolocation.getCurrentPosition(
     (position) => {
-      if (!playerMarker) {
-        return;
-      }
+      const { longitude, latitude, accuracy } = position.coords;
+      gpsDebug.status = 'erfolgreich';
+      gpsDebug.permission = 'granted';
+      gpsDebug.latitude = latitude;
+      gpsDebug.longitude = longitude;
+      gpsDebug.accuracy = accuracy;
+      gpsDebug.timestamp = new Date().toISOString();
+      debugLog('gps', 'GPS-Position empfangen', {
+        longitude,
+        latitude,
+        accuracy,
+        positionTimestamp: position.timestamp
+      });
 
-      const { longitude, latitude } = position.coords;
-      playerMarker.setLngLat([longitude, latitude]);
-      map.flyTo({ center: [longitude, latitude], zoom: 14 });
-      setStatus('Klicke auf die Karte, um die Spielfigur zu bewegen.');
+      if (playerMarker) {
+        playerMarker.setLngLat([longitude, latitude]);
+      }
+      if (map) {
+        map.flyTo({ center: [longitude, latitude], zoom: 14 });
+      }
+      renderDebugValues();
+      setStatus('GPS-Position übernommen. Klicke auf die Karte, um die Spielfigur zu bewegen.');
     },
-    () => setStatus('GPS nicht verfügbar. Starte in Berlin.'),
+    (error) => {
+      const message = getGeolocationErrorMessage(error);
+      gpsDebug.status = 'Fehler';
+      gpsDebug.errorCode = error?.code ?? null;
+      gpsDebug.errorMessage = message;
+      if (error?.code === 1) {
+        gpsDebug.permission = 'denied';
+      }
+      debugLog('gps', message, { code: error?.code ?? null });
+      setStatus(message, true);
+    },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
   );
 }
@@ -251,6 +433,9 @@ async function initializeGameStart() {
 
   gameStartInitialized = true;
   const loaded = await loadLastSaveSlot();
+  debugLog('start', loaded
+    ? `Automatisch Slot ${lastLoadedSaveSlot} geladen`
+    : 'Kein Speicher-Slot gefunden; GPS-Start wird angeboten');
 
   if (!loaded && !locationPermissionRequested) {
     locationPermissionRequested = true;
@@ -381,18 +566,25 @@ function relocatePlayerToSafePosition(distanceMeters = 0) {
 
   const safe = findSafePosition(playerMarker.getLngLat(), distanceMeters);
   playerMarker.setLngLat([safe.lng, safe.lat]);
+  debugLog('player', 'Spielfigur neu positioniert', {
+    longitude: safe.lng,
+    latitude: safe.lat,
+    distanceMeters
+  });
   isInsideBuilding = false;
   activeBuilding = null;
   updateLeaveBuildingButton();
   if (map) {
     map.flyTo({ center: [safe.lng, safe.lat], zoom: 14 });
   }
+  renderDebugValues();
 }
 
 function renderInventory() {
   ui.inventoryFood.textContent = inventory.food;
   ui.inventoryWeapon.textContent = inventory.weapon;
   ui.movementUnits.textContent = `${movementUnits}/${MOVEMENT_UNITS_PER_FOOD}`;
+  renderDebugValues();
 }
 
 function updateLeaveBuildingButton() {
@@ -420,6 +612,12 @@ function registerMovement(units) {
   inventory.food = result.food;
   movementUnits = result.movementUnits;
   renderInventory();
+  debugLog('game', `Wegeneinheiten: +${units}`, {
+    movementUnits,
+    food: inventory.food,
+    foodConsumed: result.foodConsumed,
+    foodShortage: result.foodShortage
+  });
   void persistInventory();
   return result;
 }
@@ -459,6 +657,7 @@ async function loadInventory() {
     }
 
     renderInventory();
+    debugLog('inventory', 'Inventar geladen', { ...inventory, movementUnits });
   } catch (error) {
     setStatus(`Inventar-Fehler: ${error.message}`, true);
   }
@@ -486,6 +685,14 @@ async function saveGame(slot) {
       movementUnits,
       savedAt: serverTimestamp()
     });
+    debugLog('save', `Slot ${slot} gespeichert`, {
+      slot,
+      longitude: position.lng,
+      latitude: position.lat,
+      food: inventory.food,
+      weapon: inventory.weapon,
+      movementUnits
+    });
     setStatus(`Slot ${slot} gespeichert.`);
   } catch (error) {
     setStatus(`Speichern fehlgeschlagen: ${error.message}`, true);
@@ -505,6 +712,15 @@ async function loadGame(slot) {
     }
 
     const data = snapshot.data();
+    lastLoadedSaveSlot = slot;
+    debugLog('load', `Slot ${slot} geladen`, {
+      slot,
+      longitude: data.longitude,
+      latitude: data.latitude,
+      food: data.food || 0,
+      weapon: data.weapon || 0,
+      movementUnits: data.movementUnits || 0
+    });
     inventory = {
       food: data.food || 0,
       weapon: data.weapon || 0
@@ -544,6 +760,7 @@ function closeCombatDialog() {
 }
 
 function fleeFromHostileBuilding(previousMovement = null) {
+  debugLog('combat', 'Flucht eingeleitet', { cost: FLEE_MOVEMENT_COST });
   const result = registerMovement(FLEE_MOVEMENT_COST);
   closeCombatDialog();
   relocatePlayerToSafePosition();
@@ -572,6 +789,10 @@ function handleHostileEncounter(building, movementResult) {
 
 async function resolveBuildingEntry(building, movementResult = null) {
   const outcome = selectBuildingOutcome(Math.random() * 100);
+  debugLog('building', `Gebäude-Ereignis: ${outcome.id}`, {
+    longitude: building.lng,
+    latitude: building.lat
+  });
   activeBuilding = building;
 
   if (outcome.id === 'hostile') {
@@ -620,6 +841,7 @@ function handleMapClick(event) {
 
   ui.menuPanel.classList.add('hidden');
   const destination = { lng: event.lngLat.lng, lat: event.lngLat.lat };
+  debugLog('map', 'Kartenklick', { longitude: destination.lng, latitude: destination.lat });
 
   if (placementMode) {
     placementMode = false;
@@ -662,10 +884,12 @@ function handleMapClick(event) {
   );
 
   if (!path) {
+    debugLog('path', 'Kein Weg gefunden');
     setStatus('Kein Weg um die Gebäude gefunden.', true);
     return;
   }
 
+  debugLog('path', 'Weg berechnet', { waypoints: path.length });
   setStatus('Spielfigur sucht einen Weg …');
   movePlayerAlongPath(path, () => {
     const result = registerMovement(1);
@@ -860,6 +1084,7 @@ function handleAuthStateChanged(user) {
   }
 
   currentUser = user;
+  debugLog('auth', user ? `Angemeldet: ${user.email}` : 'Abgemeldet');
 
   if (user) {
     ui.loginStatus.textContent = '';
@@ -879,6 +1104,7 @@ function handleAuthStateChanged(user) {
   clearLocations();
   inventory = { food: 0, weapon: 0 };
   movementUnits = 0;
+  lastLoadedSaveSlot = null;
   closeCombatDialog();
   renderInventory();
   isInsideBuilding = false;
@@ -890,6 +1116,7 @@ function handleAuthStateChanged(user) {
     movementFrame = null;
   }
   setStatus('');
+  renderDebugValues();
   ui.appView.classList.add('hidden');
   ui.loginView.classList.remove('hidden');
 }
@@ -903,6 +1130,7 @@ ui.loginButton.addEventListener('click', async () => {
   try {
     await signInWithPopup(auth, new GoogleAuthProvider());
   } catch (error) {
+    debugLog('auth', `Anmeldung fehlgeschlagen: ${error.message}`);
     ui.loginStatus.textContent = `Anmeldung fehlgeschlagen: ${error.message}`;
   } finally {
     ui.loginButton.disabled = false;
@@ -971,6 +1199,7 @@ ui.fightButton.addEventListener('click', () => {
 
   const roll = rollCombatDice();
   const won = isCombatWon(roll);
+  debugLog('combat', `Kampfwürfel: ${roll}`, { won });
   closeCombatDialog();
 
   if (won) {
@@ -983,6 +1212,7 @@ ui.fightButton.addEventListener('click', () => {
 
   inventory = reduceInventory(inventory);
   renderInventory();
+  debugLog('combat', 'Inventar nach Niederlage reduziert', { ...inventory });
   void persistInventory();
   relocatePlayerToSafePosition(5000);
   setStatus(
@@ -1000,26 +1230,49 @@ ui.fleeButton.addEventListener('click', () => {
 
 ui.combatDialog.addEventListener('cancel', (event) => {
   event.preventDefault();
+  debugLog('combat', 'Kampfdialog nicht mit Escape geschlossen');
 });
 
 ui.locationAllowButton.addEventListener('click', () => {
+  debugLog('gps', 'Standortfreigabe im Dialog erlaubt');
   ui.locationPermissionDialog.close();
   requestGpsPosition();
 });
 
 ui.locationDenyButton.addEventListener('click', () => {
+  gpsDebug.permission = 'denied';
+  debugLog('gps', 'Standortfreigabe im Dialog verweigert');
   ui.locationPermissionDialog.close();
   setStatus('Standort nicht freigegeben. Starte in Berlin.');
 });
 
 ui.locationPermissionDialog.addEventListener('cancel', (event) => {
   event.preventDefault();
+  gpsDebug.permission = 'denied';
+  debugLog('gps', 'Standortfreigabe abgebrochen');
   ui.locationPermissionDialog.close();
   setStatus('Standort nicht freigegeben. Starte in Berlin.');
 });
 
-ui.menuButton.addEventListener('click', () => ui.menuPanel.classList.toggle('hidden'));
-ui.menuCloseButton.addEventListener('click', () => ui.menuPanel.classList.add('hidden'));
+ui.menuButton.addEventListener('click', () => {
+  ui.menuPanel.classList.toggle('hidden');
+  debugLog('menu', ui.menuPanel.classList.contains('hidden') ? 'Menü geschlossen' : 'Menü geöffnet');
+});
+ui.menuCloseButton.addEventListener('click', () => {
+  ui.menuPanel.classList.add('hidden');
+  debugLog('menu', 'Menü geschlossen');
+});
+
+ui.debugButton.addEventListener('click', () => {
+  setDebugPanelOpen(ui.debugPanel.classList.contains('hidden'));
+});
+ui.debugCloseButton.addEventListener('click', () => setDebugPanelOpen(false));
+ui.debugGpsButton.addEventListener('click', requestGpsPosition);
+ui.debugClearButton.addEventListener('click', () => {
+  debugEvents.length = 0;
+  renderDebugLog();
+  renderDebugValues();
+});
 
 ui.leaveBuildingButton.addEventListener('click', () => {
   if (!isInsideBuilding) {
@@ -1070,12 +1323,23 @@ ui.locationForm.addEventListener('submit', async (event) => {
     ui.locationDialog.close();
     setStatus('Ort gespeichert.');
   } catch (error) {
+    debugLog('location', `Ort konnte nicht gespeichert werden: ${error.message}`);
     ui.formError.textContent = error.message;
   }
 });
 
+window.addEventListener('error', (event) => {
+  debugLog('error', event.message || 'Unbekannter JavaScript-Fehler');
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const message = event.reason?.message || String(event.reason || 'Unbekannter Promise-Fehler');
+  debugLog('error', message);
+});
+void refreshGeolocationPermission();
+
 const firebaseConfig = window.FIREBASE_CONFIG;
 if (!isFirebaseConfigValid(firebaseConfig)) {
+  debugLog('auth', 'Firebase-Konfiguration fehlt oder ist unvollständig');
   ui.loginStatus.textContent = 'Firebase-Konfiguration fehlt oder ist unvollständig. Bitte die Schritte in README.md befolgen.';
 } else {
   const app = initializeApp(firebaseConfig);
