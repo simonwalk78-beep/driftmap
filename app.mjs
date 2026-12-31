@@ -18,7 +18,8 @@ import {
   setDoc
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {
-  findBuildingOnPath,
+  featureContainsPoint,
+  findPathAroundObstacles,
   isAllowedUser,
   isFirebaseConfigValid,
   normalizeLocationInput,
@@ -281,14 +282,42 @@ function movePlayerTo(destination, onComplete) {
   movementFrame = requestAnimationFrame(step);
 }
 
-function isBuildingAt(lng, lat) {
-  if (!map) {
-    return false;
+function movePlayerAlongPath(path, onComplete) {
+  if (!path?.length) {
+    if (onComplete) onComplete();
+    return;
   }
 
-  const point = map.project([lng, lat]);
-  const features = map.queryRenderedFeatures(point);
-  return features.some((feature) => feature.layer?.['source-layer'] === 'building');
+  let index = 0;
+
+  function next() {
+    if (index >= path.length - 1) {
+      if (onComplete) onComplete();
+      return;
+    }
+
+    const destination = path[index + 1];
+    index += 1;
+    movePlayerTo(destination, next);
+  }
+
+  next();
+}
+
+function getBuildingFeatures() {
+  if (!map) {
+    return [];
+  }
+
+  const layerIds = map.getStyle().layers
+    .filter((layer) => layer.source === 'openmaptiles' && layer['source-layer'] === 'building')
+    .map((layer) => layer.id);
+
+  if (!layerIds.length) {
+    return [];
+  }
+
+  return map.queryRenderedFeatures({ layers: layerIds });
 }
 
 function offsetPosition(position, angle, distanceMeters) {
@@ -500,6 +529,11 @@ function handleMapClick(event) {
     return;
   }
 
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
+
   ui.menuPanel.classList.add('hidden');
   const destination = { lng: event.lngLat.lng, lat: event.lngLat.lat };
 
@@ -516,25 +550,39 @@ function handleMapClick(event) {
   }
 
   if (isInsideBuilding) {
-    isInsideBuilding = false;
+    relocatePlayerToSafePosition();
     activeBuilding = null;
-    updateLeaveBuildingButton();
+    setStatus('Du verlässt das Gebäude.');
+    return;
   }
 
   const start = playerMarker.getLngLat();
-  const hit = findBuildingOnPath(start, destination, isBuildingAt);
+  const buildingFeatures = getBuildingFeatures();
+  const destinationBlocked = buildingFeatures.some((feature) =>
+    featureContainsPoint(feature, destination.lng, destination.lat)
+  );
 
-  if (hit) {
-    playerMarker.setLngLat([hit.safe.lng, hit.safe.lat]);
-    pendingBuilding = { ...hit.building, safe: hit.safe };
+  if (destinationBlocked) {
+    pendingBuilding = { ...destination, safe: start };
     if (!ui.buildingDialog.open) {
       ui.buildingDialog.showModal();
     }
     return;
   }
 
-  setStatus('Spielfigur bewegt sich …');
-  movePlayerTo(destination, () => setStatus('Du bist angekommen.'));
+  const path = findPathAroundObstacles(
+    start,
+    destination,
+    (lng, lat) => buildingFeatures.some((feature) => featureContainsPoint(feature, lng, lat))
+  );
+
+  if (!path) {
+    setStatus('Kein Weg um die Gebäude gefunden.', true);
+    return;
+  }
+
+  setStatus('Spielfigur sucht einen Weg …');
+  movePlayerAlongPath(path, () => setStatus('Du bist angekommen.'));
 }
 
 function openLocationDialog(location = null, position = null) {

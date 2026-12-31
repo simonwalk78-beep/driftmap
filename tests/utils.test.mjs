@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   ALLOWED_EMAIL,
   BUILDING_OUTCOMES,
-  isAllowedUser,
+  featureContainsPoint,
   findBuildingOnPath,
+  findPathAroundObstacles,
+  isAllowedUser,
   isFirebaseConfigValid,
   normalizeLocationInput,
   selectBuildingOutcome,
@@ -100,4 +102,47 @@ test('wählt Gebäude-Ereignisse nach Wahrscheinlichkeit', () => {
   assert.equal(selectBuildingOutcome(0).id, 'food');
   assert.equal(selectBuildingOutcome(17.39).id, 'weapon');
   assert.equal(selectBuildingOutcome(99.99).id, 'locked');
+});
+
+test('erkennt Punkte in Polygon- und MultiPolygon-Gebäuden', () => {
+  const polygonFeature = {
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]]
+    }
+  };
+  assert.equal(featureContainsPoint(polygonFeature, 1, 1), true);
+  assert.equal(featureContainsPoint(polygonFeature, 3, 3), false);
+
+  const multiFeature = {
+    geometry: {
+      type: 'MultiPolygon',
+      coordinates: [
+        polygonFeature.geometry.coordinates,
+        [[[10, 10], [12, 10], [12, 12], [10, 12], [10, 10]]]
+      ]
+    }
+  };
+  assert.equal(featureContainsPoint(multiFeature, 11, 11), true);
+});
+
+test('findet einen Weg um ein Gebäude herum', () => {
+  const isBlocked = (lng, lat) => lng >= 4 && lng <= 6 && lat >= -0.4 && lat <= 0.4;
+  const path = findPathAroundObstacles(
+    { lng: 0, lat: 0 },
+    { lng: 10, lat: 0 },
+    isBlocked,
+    { maxCells: 20, minCellSize: 0.5 }
+  );
+
+  assert.ok(path);
+  assert.ok(path.some((point) => point.lat > 0.4 || point.lat < -0.4));
+  assert.equal(path.some((point) => isBlocked(point.lng, point.lat)), false);
+});
+
+test('gibt null zurück, wenn kein Weg möglich ist', () => {
+  assert.equal(
+    findPathAroundObstacles({ lng: 0, lat: 0 }, { lng: 1, lat: 1 }, () => true),
+    null
+  );
 });

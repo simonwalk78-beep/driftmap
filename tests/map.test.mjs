@@ -37,7 +37,8 @@ test('enthält Spielfigur und Gebäude-Dialog', () => {
   assert.match(app, /player-marker/);
   assert.match(app, /<svg/);
   assert.match(app, /buildingDialog/);
-  assert.match(app, /findBuildingOnPath/);
+  assert.match(app, /findPathAroundObstacles/);
+  assert.doesNotMatch(app, /findBuildingOnPath/);
 });
 
 test('enthält Fullscreen-Menü, Inventar und Versionsanzeige', () => {
