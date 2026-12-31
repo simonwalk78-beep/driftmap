@@ -11,12 +11,20 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getFirestore,
   onSnapshot,
   serverTimestamp,
   setDoc
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { isFirebaseConfigValid, isAllowedUser, normalizeLocationInput, sortLocations } from './utils.mjs';
+import {
+  findBuildingOnPath,
+  isAllowedUser,
+  isFirebaseConfigValid,
+  normalizeLocationInput,
+  selectBuildingOutcome,
+  sortLocations
+} from './utils.mjs';
 
 const byId = (id) => document.getElementById(id);
 const ui = {
@@ -38,8 +46,20 @@ const ui = {
   locationLatitude: byId('locationLatitude'),
   locationLongitude: byId('locationLongitude'),
   formError: byId('formError'),
-  cancelDialogButton: byId('cancelDialogButton')
+  cancelDialogButton: byId('cancelDialogButton'),
+  buildingDialog: byId('buildingDialog'),
+  buildingEnterButton: byId('buildingEnterButton'),
+  buildingCancelButton: byId('buildingCancelButton'),
+  menuButton: byId('menuButton'),
+  menuCloseButton: byId('menuCloseButton'),
+  menuPanel: byId('menuPanel'),
+  versionLabel: byId('versionLabel'),
+  inventoryFood: byId('inventoryFood'),
+  inventoryWeapon: byId('inventoryWeapon'),
+  leaveBuildingButton: byId('leaveBuildingButton')
 };
+
+ui.versionLabel.textContent = 'v0.1.0';
 
 let auth = null;
 let db = null;
@@ -52,6 +72,13 @@ let placementMode = false;
 let draftMarker = null;
 let editingId = null;
 const markers = new Map();
+let playerMarker = null;
+let movementFrame = null;
+let pendingBuilding = null;
+let activeBuilding = null;
+let isInsideBuilding = false;
+let safeStartDone = false;
+let inventory = { food: 0, weapon: 0 };
 
 function setStatus(message, isError = false) {
   ui.statusText.textContent = message;
@@ -73,6 +100,7 @@ async function ensureMap() {
 
   if (map) {
     map.resize();
+    ensurePlayerMarker();
     return;
   }
 
@@ -91,21 +119,30 @@ async function ensureMap() {
       map = new window.maplibregl.Map({
         container: 'map',
         style,
-        center: [10.4515, 51.1657],
-        zoom: 6,
+        center: [13.405, 52.52],
+        zoom: 12,
         attributionControl: false
       });
       map.addControl(new window.maplibregl.AttributionControl({ compact: true }));
       map.on('click', handleMapClick);
       map.on('load', () => {
+        ensurePlayerMarker();
         map.resize();
         syncMarkers();
+      });
+      map.on('idle', () => {
+        ensurePlayerMarker();
+        if (!safeStartDone) {
+          relocatePlayerToSafePosition();
+          safeStartDone = true;
+        }
       });
       map.on('error', (event) => {
         if (event?.error) {
           setStatus(`Kartenfehler: ${event.error.message}`, true);
         }
       });
+      ensurePlayerMarker();
       syncMarkers();
     } catch (error) {
       setStatus(`Karte konnte nicht geladen werden: ${error.message}`, true);
@@ -117,14 +154,252 @@ async function ensureMap() {
   return mapPromise;
 }
 
-function handleMapClick(event) {
-  if (!placementMode || !currentUser) {
+function ensurePlayerMarker() {
+  if (!map || playerMarker || !window.maplibregl) {
     return;
   }
 
-  placementMode = false;
-  setStatus('');
-  openLocationDialog(null, { lat: event.lngLat.lat, lng: event.lngLat.lng });
+  const element = document.createElement('div');
+  element.className = 'player-marker';
+  element.setAttribute('aria-label', 'Spielfigur');
+  const center = map.getCenter();
+  playerMarker = new window.maplibregl.Marker({ element })
+    .setLngLat([center.lng, center.lat])
+    .addTo(map);
+  setStatus('Klicke auf die Karte, um die Spielfigur zu bewegen.');
+}
+
+function movePlayerTo(destination, onComplete) {
+  if (!playerMarker) {
+    return;
+  }
+
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
+
+  const start = playerMarker.getLngLat();
+  const startTime = performance.now();
+  const duration = 700;
+
+  function step(now) {
+    const progress = Math.min(1, (now - startTime) / duration);
+    const lng = start.lng + (destination.lng - start.lng) * progress;
+    const lat = start.lat + (destination.lat - start.lat) * progress;
+    playerMarker.setLngLat([lng, lat]);
+
+    if (progress < 1) {
+      movementFrame = requestAnimationFrame(step);
+      return;
+    }
+
+    movementFrame = null;
+    if (onComplete) {
+      onComplete();
+    }
+  }
+
+  movementFrame = requestAnimationFrame(step);
+}
+
+function isBuildingAt(lng, lat) {
+  if (!map) {
+    return false;
+  }
+
+  const point = map.project([lng, lat]);
+  const features = map.queryRenderedFeatures(point);
+  return features.some((feature) => feature.layer?.['source-layer'] === 'building');
+}
+
+function offsetPosition(position, angle, distanceMeters) {
+  const latRad = position.lat * Math.PI / 180;
+  const latDelta = (distanceMeters / 111320) * Math.sin(angle);
+  const lngDelta = (distanceMeters / (111320 * Math.cos(latRad))) * Math.cos(angle);
+  return { lng: position.lng + lngDelta, lat: position.lat + latDelta };
+}
+
+function isAreaClear(lng, lat, radiusMeters = 200) {
+  if (!map) {
+    return true;
+  }
+
+  const latDelta = radiusMeters / 111320;
+  const lngDelta = radiusMeters / (111320 * Math.cos(lat * Math.PI / 180));
+  const north = map.project([lng, lat + latDelta]);
+  const south = map.project([lng, lat - latDelta]);
+  const east = map.project([lng + lngDelta, lat]);
+  const west = map.project([lng - lngDelta, lat]);
+  const minX = Math.min(north.x, south.x, east.x, west.x);
+  const maxX = Math.max(north.x, south.x, east.x, west.x);
+  const minY = Math.min(north.y, south.y, east.y, west.y);
+  const maxY = Math.max(north.y, south.y, east.y, west.y);
+  const features = map.queryRenderedFeatures([[minX, minY], [maxX, maxY]]);
+  return !features.some((feature) => feature.layer?.['source-layer'] === 'building');
+}
+
+function findSafePosition(start) {
+  let current = { lng: start.lng, lat: start.lat };
+  const angle = Math.random() * Math.PI * 2;
+
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (isAreaClear(current.lng, current.lat)) {
+      return current;
+    }
+    current = offsetPosition(current, angle, 200);
+  }
+
+  return current;
+}
+
+function relocatePlayerToSafePosition() {
+  if (!playerMarker) {
+    return;
+  }
+
+  const safe = findSafePosition(playerMarker.getLngLat());
+  playerMarker.setLngLat([safe.lng, safe.lat]);
+  isInsideBuilding = false;
+  activeBuilding = null;
+  updateLeaveBuildingButton();
+}
+
+function renderInventory() {
+  ui.inventoryFood.textContent = inventory.food;
+  ui.inventoryWeapon.textContent = inventory.weapon;
+}
+
+function updateLeaveBuildingButton() {
+  ui.leaveBuildingButton.disabled = !isInsideBuilding;
+}
+
+async function loadInventory() {
+  if (!currentUser) {
+    return;
+  }
+
+  try {
+    const inventoryRef = doc(db, 'users', currentUser.uid, 'inventory', 'game');
+    const snapshot = await getDoc(inventoryRef);
+
+    if (snapshot.exists()) {
+      inventory = {
+        food: snapshot.data().food || 0,
+        weapon: snapshot.data().weapon || 0
+      };
+    } else {
+      inventory = { food: 0, weapon: 0 };
+      await setDoc(inventoryRef, inventory);
+    }
+
+    renderInventory();
+  } catch (error) {
+    setStatus(`Inventar-Fehler: ${error.message}`, true);
+  }
+}
+
+async function addInventoryItem(type) {
+  inventory[type] += 1;
+  renderInventory();
+
+  if (!currentUser) {
+    return;
+  }
+
+  try {
+    await setDoc(
+      doc(db, 'users', currentUser.uid, 'inventory', 'game'),
+      { [type]: inventory[type] },
+      { merge: true }
+    );
+  } catch (error) {
+    setStatus(`Inventar-Fehler: ${error.message}`, true);
+  }
+}
+
+async function resolveBuildingEntry(building) {
+  const outcome = selectBuildingOutcome(Math.random() * 100);
+  activeBuilding = building;
+
+  if (outcome.id === 'hostile') {
+    isInsideBuilding = false;
+    activeBuilding = null;
+    updateLeaveBuildingButton();
+    relocatePlayerToSafePosition();
+    setStatus('Das Gebäude ist bewohnt und feindlich!');
+    return;
+  }
+
+  if (outcome.id === 'locked') {
+    isInsideBuilding = false;
+    activeBuilding = null;
+    updateLeaveBuildingButton();
+    if (building?.safe && playerMarker) {
+      playerMarker.setLngLat([building.safe.lng, building.safe.lat]);
+    }
+    setStatus('Das Gebäude ist verschlossen.');
+    return;
+  }
+
+  isInsideBuilding = true;
+  updateLeaveBuildingButton();
+
+  if (outcome.id === 'food') {
+    await addInventoryItem('food');
+    setStatus('Du findest Nahrung.');
+    return;
+  }
+
+  if (outcome.id === 'weapon') {
+    await addInventoryItem('weapon');
+    setStatus('Du findest eine Waffe.');
+    return;
+  }
+
+  setStatus(outcome.label);
+}
+
+function handleMapClick(event) {
+  if (!currentUser) {
+    return;
+  }
+
+  ui.menuPanel.classList.add('hidden');
+  const destination = { lng: event.lngLat.lng, lat: event.lngLat.lat };
+
+  if (placementMode) {
+    placementMode = false;
+    setStatus('');
+    openLocationDialog(null, destination);
+    return;
+  }
+
+  ensurePlayerMarker();
+  if (!playerMarker) {
+    return;
+  }
+
+  if (isInsideBuilding) {
+    isInsideBuilding = false;
+    activeBuilding = null;
+    updateLeaveBuildingButton();
+  }
+
+  const start = playerMarker.getLngLat();
+  const hit = findBuildingOnPath(start, destination, isBuildingAt);
+
+  if (hit) {
+    playerMarker.setLngLat([hit.safe.lng, hit.safe.lat]);
+    pendingBuilding = { ...hit.building, safe: hit.safe };
+    if (!ui.buildingDialog.open) {
+      ui.buildingDialog.showModal();
+    }
+    return;
+  }
+
+  setStatus('Spielfigur bewegt sich …');
+  movePlayerTo(destination, () => setStatus('Du bist angekommen.'));
 }
 
 function openLocationDialog(location = null, position = null) {
@@ -322,6 +597,7 @@ function handleAuthStateChanged(user) {
     ui.userEmail.textContent = user.email || user.uid;
     ensureMap();
     subscribeToLocations();
+    loadInventory();
     return;
   }
 
@@ -330,6 +606,15 @@ function handleAuthStateChanged(user) {
     unsubscribeLocations = null;
   }
   clearLocations();
+  inventory = { food: 0, weapon: 0 };
+  renderInventory();
+  isInsideBuilding = false;
+  activeBuilding = null;
+  updateLeaveBuildingButton();
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
   setStatus('');
   ui.appView.classList.add('hidden');
   ui.loginView.classList.remove('hidden');
@@ -361,7 +646,12 @@ ui.addLocationButton.addEventListener('click', () => {
     return;
   }
 
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
   clearDraftMarker();
+  ui.menuPanel.classList.add('hidden');
   placementMode = true;
   setStatus('Klicke auf die Karte, um die Position des neuen Ortes zu wählen.');
 });
@@ -372,6 +662,41 @@ ui.locationDialog.addEventListener('close', () => {
   editingId = null;
   placementMode = false;
   clearDraftMarker();
+});
+
+ui.buildingEnterButton.addEventListener('click', () => {
+  if (!pendingBuilding) {
+    return;
+  }
+
+  const building = pendingBuilding;
+  activeBuilding = building;
+  const destination = { lng: building.lng, lat: building.lat };
+  ui.buildingDialog.close();
+  setStatus('Spielfigur bewegt sich …');
+  movePlayerTo(destination, () => resolveBuildingEntry(building));
+});
+
+ui.buildingCancelButton.addEventListener('click', () => {
+  ui.buildingDialog.close();
+  setStatus('Du betrittst das Gebäude nicht.');
+});
+
+ui.buildingDialog.addEventListener('close', () => {
+  pendingBuilding = null;
+});
+
+ui.menuButton.addEventListener('click', () => ui.menuPanel.classList.toggle('hidden'));
+ui.menuCloseButton.addEventListener('click', () => ui.menuPanel.classList.add('hidden'));
+
+ui.leaveBuildingButton.addEventListener('click', () => {
+  if (!isInsideBuilding) {
+    return;
+  }
+
+  relocatePlayerToSafePosition();
+  activeBuilding = null;
+  setStatus('Du verlässt das Gebäude.');
 });
 
 ui.locationForm.addEventListener('submit', async (event) => {

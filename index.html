@@ -11,36 +11,50 @@
   <section id="loginView" class="login-view">
     <div class="login-card">
       <h1>driftmap</h1>
-      <p>Melde dich mit deinem Google-Konto an, um deine Orte zu verwalten.</p>
+      <p>Melde dich mit deinem Google-Konto an, um zu spielen und Orte zu verwalten.</p>
       <button id="loginButton" type="button" disabled>Mit Google anmelden</button>
       <p id="loginStatus" role="status">Firebase wird geladen …</p>
     </div>
   </section>
 
   <div id="appView" class="app-view hidden">
-    <header class="topbar">
-      <h1>driftmap</h1>
-      <div class="account-actions">
+    <div id="map"></div>
+
+    <div class="game-overlay">
+      <button id="menuButton" type="button">Menü</button>
+      <span id="versionLabel">v0.1.0</span>
+    </div>
+
+    <aside id="menuPanel" class="menu-panel hidden">
+      <div class="menu-header">
+        <h2>Menü</h2>
+        <button id="menuCloseButton" type="button" class="secondary">Schließen</button>
+      </div>
+
+      <div class="menu-section">
         <span id="userEmail"></span>
         <button id="logoutButton" type="button" class="secondary">Abmelden</button>
       </div>
-    </header>
 
-    <main class="layout">
-      <section class="map-panel" aria-label="Karte">
-        <div class="toolbar">
-          <button id="addLocationButton" type="button">Ort hinzufügen</button>
-          <span id="statusText" role="status"></span>
-        </div>
-        <div id="map"></div>
-      </section>
+      <div class="menu-section">
+        <h3>Inventar</h3>
+        <p>Nahrung: <span id="inventoryFood">0</span></p>
+        <p>Waffe: <span id="inventoryWeapon">0</span></p>
+      </div>
 
-      <aside class="locations-panel">
-        <h2>Deine Orte</h2>
+      <div class="menu-section menu-actions">
+        <button id="leaveBuildingButton" type="button" disabled>Gebäude verlassen</button>
+        <button id="addLocationButton" type="button">Ort hinzufügen</button>
+      </div>
+
+      <div class="menu-section">
+        <h3>Deine Orte</h3>
         <p id="emptyListText">Noch keine Orte gespeichert.</p>
         <ul id="locationList"></ul>
-      </aside>
-    </main>
+      </div>
+    </aside>
+
+    <span id="statusText" class="game-status" role="status"></span>
   </div>
 
   <dialog id="locationDialog">
@@ -69,6 +83,17 @@
       <div class="dialog-actions">
         <button id="cancelDialogButton" type="button" class="secondary">Abbrechen</button>
         <button type="submit">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="buildingDialog">
+    <form id="buildingForm">
+      <h2>Gebäude betreten?</h2>
+      <p>Möchtest du dieses Gebäude betreten?</p>
+      <div class="dialog-actions">
+        <button id="buildingCancelButton" type="button" class="secondary">Nicht betreten</button>
+        <button id="buildingEnterButton" type="button">Betreten</button>
       </div>
     </form>
   </dialog>

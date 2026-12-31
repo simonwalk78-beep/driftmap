@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ALLOWED_EMAIL,
+  BUILDING_OUTCOMES,
   isAllowedUser,
+  findBuildingOnPath,
   isFirebaseConfigValid,
   normalizeLocationInput,
+  selectBuildingOutcome,
   sortLocations
 } from '../utils.mjs';
 
@@ -68,4 +71,33 @@ test('sortiert Orte ohne die Eingabe zu verändern', () => {
   const sorted = sortLocations(locations);
   assert.deepEqual(sorted.map((location) => location.name), ['augsburg', 'Berlin', 'Zürich']);
   assert.deepEqual(locations.map((location) => location.name), ['Zürich', 'augsburg', 'Berlin']);
+});
+
+test('erkennt ein Gebäude auf dem Weg der Spielfigur', () => {
+  const hit = findBuildingOnPath(
+    { lng: 0, lat: 0 },
+    { lng: 10, lat: 0 },
+    (lng) => lng >= 5
+  );
+  assert.ok(hit);
+  assert.ok(hit.building.lng >= 5);
+  assert.ok(hit.safe.lng < hit.building.lng);
+});
+
+test('gibt null zurück, wenn kein Gebäude auf dem Weg ist', () => {
+  assert.equal(
+    findBuildingOnPath({ lng: 0, lat: 0 }, { lng: 1, lat: 1 }, () => false),
+    null
+  );
+});
+
+test('normalisiert Gebäude-Wahrscheinlichkeiten auf 100 %', () => {
+  const sum = BUILDING_OUTCOMES.reduce((total, outcome) => total + outcome.probability, 0);
+  assert.ok(Math.abs(sum - 100) < 1e-9);
+});
+
+test('wählt Gebäude-Ereignisse nach Wahrscheinlichkeit', () => {
+  assert.equal(selectBuildingOutcome(0).id, 'food');
+  assert.equal(selectBuildingOutcome(17.39).id, 'weapon');
+  assert.equal(selectBuildingOutcome(99.99).id, 'locked');
 });

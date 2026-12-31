@@ -12,5 +12,10 @@ service cloud.firestore {
       allow read, create, update, delete: if allowedUser()
         && request.auth.uid == userId;
     }
+
+    match /users/{userId}/inventory/{document=**} {
+      allow read, write: if allowedUser()
+        && request.auth.uid == userId;
+    }
   }
 }

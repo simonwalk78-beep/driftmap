@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../app.mjs', import.meta.url), 'utf8');
 const style = JSON.parse(readFileSync(new URL('../map-style.json', import.meta.url), 'utf8'));
+const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
 
 test('verwendet MapLibre mit lokalem OpenFreeMap-Style', () => {
   assert.match(app, /maplibregl/);
@@ -28,4 +29,21 @@ test('Style enthält Straßen, Wälder, Gebäude und Berggipfel', () => {
 
 test('enthält keine Karten-Tooltips', () => {
   assert.doesNotMatch(app, /bindTooltip|setTooltipContent|openTooltip/);
+});
+
+test('enthält Spielfigur und Gebäude-Dialog', () => {
+  assert.match(app, /player-marker/);
+  assert.match(app, /buildingDialog/);
+  assert.match(app, /findBuildingOnPath/);
+});
+
+test('enthält Fullscreen-Menü, Inventar und Versionsanzeige', () => {
+  assert.match(app, /menuPanel/);
+  assert.match(app, /versionLabel/);
+  assert.match(app, /inventoryFood/);
+  assert.match(app, /leaveBuildingButton/);
+});
+
+test('Firestore-Regeln enthalten das Inventar', () => {
+  assert.match(rules, /inventory/);
 });
