@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   ALLOWED_EMAIL,
   isAllowedUser,
+  findBuildingOnPath,
   isFirebaseConfigValid,
   normalizeLocationInput,
   sortLocations
@@ -68,4 +69,22 @@ test('sortiert Orte ohne die Eingabe zu verändern', () => {
   const sorted = sortLocations(locations);
   assert.deepEqual(sorted.map((location) => location.name), ['augsburg', 'Berlin', 'Zürich']);
   assert.deepEqual(locations.map((location) => location.name), ['Zürich', 'augsburg', 'Berlin']);
+});
+
+test('erkennt ein Gebäude auf dem Weg der Spielfigur', () => {
+  const hit = findBuildingOnPath(
+    { lng: 0, lat: 0 },
+    { lng: 10, lat: 0 },
+    (lng) => lng >= 5
+  );
+  assert.ok(hit);
+  assert.ok(hit.building.lng >= 5);
+  assert.ok(hit.safe.lng < hit.building.lng);
+});
+
+test('gibt null zurück, wenn kein Gebäude auf dem Weg ist', () => {
+  assert.equal(
+    findBuildingOnPath({ lng: 0, lat: 0 }, { lng: 1, lat: 1 }, () => false),
+    null
+  );
 });

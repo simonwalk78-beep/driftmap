@@ -53,3 +53,21 @@ export function sortLocations(locations) {
     String(a.name ?? '').localeCompare(String(b.name ?? ''), 'de', { sensitivity: 'base' })
   );
 }
+
+export function findBuildingOnPath(start, destination, isBuilding, steps = 20) {
+  let safe = { lng: start.lng, lat: start.lat };
+
+  for (let i = 1; i <= steps; i++) {
+    const progress = i / steps;
+    const lng = start.lng + (destination.lng - start.lng) * progress;
+    const lat = start.lat + (destination.lat - start.lat) * progress;
+
+    if (isBuilding(lng, lat)) {
+      return { building: { lng, lat }, safe };
+    }
+
+    safe = { lng, lat };
+  }
+
+  return null;
+}

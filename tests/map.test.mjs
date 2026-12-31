@@ -29,3 +29,9 @@ test('Style enthält Straßen, Wälder, Gebäude und Berggipfel', () => {
 test('enthält keine Karten-Tooltips', () => {
   assert.doesNotMatch(app, /bindTooltip|setTooltipContent|openTooltip/);
 });
+
+test('enthält Spielfigur und Gebäude-Dialog', () => {
+  assert.match(app, /player-marker/);
+  assert.match(app, /buildingDialog/);
+  assert.match(app, /findBuildingOnPath/);
+});

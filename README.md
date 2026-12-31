@@ -5,6 +5,8 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 ## Funktionen
 
 - Nur für das freigegebene Google-Konto nutzbar
+- Spielfigur per Klick auf der Karte bewegen
+- Bei Gebäuden wird nach dem Betreten gefragt
 - Orte per Klick auf der OpenStreetMap-Karte markieren
 - Namen und optionale Notizen speichern
 - Orte in einer Liste anzeigen und auf der Karte finden
@@ -14,7 +16,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 ## Karte
 
-Die Karte verwendet MapLibre mit OpenFreeMap-Vektorkacheln auf OpenStreetMap-Basis. Der eigene Style blendet alle Textlayer aus; kleine Straßen, Wälder, Gebäude und Berggipfel bleiben sichtbar. Die erforderlichen Quellenangaben zu OpenFreeMap, OpenMapTiles und OpenStreetMap bleiben sichtbar.
+Die Karte startet in Berlin und verwendet MapLibre mit OpenFreeMap-Vektorkacheln auf OpenStreetMap-Basis. Der eigene Style blendet alle Textlayer aus; kleine Straßen, Wälder, Gebäude und Berggipfel bleiben sichtbar. Die erforderlichen Quellenangaben zu OpenFreeMap, OpenMapTiles und OpenStreetMap bleiben sichtbar.
 
 ## Firebase einrichten
 

@@ -16,7 +16,13 @@ import {
   serverTimestamp,
   setDoc
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { isFirebaseConfigValid, isAllowedUser, normalizeLocationInput, sortLocations } from './utils.mjs';
+import {
+  findBuildingOnPath,
+  isAllowedUser,
+  isFirebaseConfigValid,
+  normalizeLocationInput,
+  sortLocations
+} from './utils.mjs';
 
 const byId = (id) => document.getElementById(id);
 const ui = {
@@ -38,7 +44,10 @@ const ui = {
   locationLatitude: byId('locationLatitude'),
   locationLongitude: byId('locationLongitude'),
   formError: byId('formError'),
-  cancelDialogButton: byId('cancelDialogButton')
+  cancelDialogButton: byId('cancelDialogButton'),
+  buildingDialog: byId('buildingDialog'),
+  buildingEnterButton: byId('buildingEnterButton'),
+  buildingCancelButton: byId('buildingCancelButton')
 };
 
 let auth = null;
@@ -52,6 +61,9 @@ let placementMode = false;
 let draftMarker = null;
 let editingId = null;
 const markers = new Map();
+let playerMarker = null;
+let movementFrame = null;
+let pendingBuilding = null;
 
 function setStatus(message, isError = false) {
   ui.statusText.textContent = message;
@@ -73,6 +85,7 @@ async function ensureMap() {
 
   if (map) {
     map.resize();
+    ensurePlayerMarker();
     return;
   }
 
@@ -91,13 +104,14 @@ async function ensureMap() {
       map = new window.maplibregl.Map({
         container: 'map',
         style,
-        center: [10.4515, 51.1657],
-        zoom: 6,
+        center: [13.405, 52.52],
+        zoom: 12,
         attributionControl: false
       });
       map.addControl(new window.maplibregl.AttributionControl({ compact: true }));
       map.on('click', handleMapClick);
       map.on('load', () => {
+        ensurePlayerMarker();
         map.resize();
         syncMarkers();
       });
@@ -106,6 +120,7 @@ async function ensureMap() {
           setStatus(`Kartenfehler: ${event.error.message}`, true);
         }
       });
+      ensurePlayerMarker();
       syncMarkers();
     } catch (error) {
       setStatus(`Karte konnte nicht geladen werden: ${error.message}`, true);
@@ -117,14 +132,97 @@ async function ensureMap() {
   return mapPromise;
 }
 
-function handleMapClick(event) {
-  if (!placementMode || !currentUser) {
+function ensurePlayerMarker() {
+  if (!map || playerMarker || !window.maplibregl) {
     return;
   }
 
-  placementMode = false;
-  setStatus('');
-  openLocationDialog(null, { lat: event.lngLat.lat, lng: event.lngLat.lng });
+  const element = document.createElement('div');
+  element.className = 'player-marker';
+  element.setAttribute('aria-label', 'Spielfigur');
+  playerMarker = new window.maplibregl.Marker({ element })
+    .setLngLat([13.405, 52.52])
+    .addTo(map);
+  setStatus('Klicke auf die Karte, um die Spielfigur zu bewegen.');
+}
+
+function movePlayerTo(destination, onComplete) {
+  if (!playerMarker) {
+    return;
+  }
+
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
+
+  const start = playerMarker.getLngLat();
+  const startTime = performance.now();
+  const duration = 700;
+
+  function step(now) {
+    const progress = Math.min(1, (now - startTime) / duration);
+    const lng = start.lng + (destination.lng - start.lng) * progress;
+    const lat = start.lat + (destination.lat - start.lat) * progress;
+    playerMarker.setLngLat([lng, lat]);
+
+    if (progress < 1) {
+      movementFrame = requestAnimationFrame(step);
+      return;
+    }
+
+    movementFrame = null;
+    if (onComplete) {
+      onComplete();
+    }
+  }
+
+  movementFrame = requestAnimationFrame(step);
+}
+
+function isBuildingAt(lng, lat) {
+  if (!map) {
+    return false;
+  }
+
+  const point = map.project([lng, lat]);
+  const features = map.queryRenderedFeatures(point);
+  return features.some((feature) => feature.layer?.['source-layer'] === 'building');
+}
+
+function handleMapClick(event) {
+  if (!currentUser) {
+    return;
+  }
+
+  const destination = { lng: event.lngLat.lng, lat: event.lngLat.lat };
+
+  if (placementMode) {
+    placementMode = false;
+    setStatus('');
+    openLocationDialog(null, destination);
+    return;
+  }
+
+  ensurePlayerMarker();
+  if (!playerMarker) {
+    return;
+  }
+
+  const start = playerMarker.getLngLat();
+  const hit = findBuildingOnPath(start, destination, isBuildingAt);
+
+  if (hit) {
+    playerMarker.setLngLat([hit.safe.lng, hit.safe.lat]);
+    pendingBuilding = hit.building;
+    if (!ui.buildingDialog.open) {
+      ui.buildingDialog.showModal();
+    }
+    return;
+  }
+
+  setStatus('Spielfigur bewegt sich …');
+  movePlayerTo(destination, () => setStatus('Du bist angekommen.'));
 }
 
 function openLocationDialog(location = null, position = null) {
@@ -330,6 +428,10 @@ function handleAuthStateChanged(user) {
     unsubscribeLocations = null;
   }
   clearLocations();
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
   setStatus('');
   ui.appView.classList.add('hidden');
   ui.loginView.classList.remove('hidden');
@@ -361,6 +463,10 @@ ui.addLocationButton.addEventListener('click', () => {
     return;
   }
 
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
   clearDraftMarker();
   placementMode = true;
   setStatus('Klicke auf die Karte, um die Position des neuen Ortes zu wählen.');
@@ -372,6 +478,26 @@ ui.locationDialog.addEventListener('close', () => {
   editingId = null;
   placementMode = false;
   clearDraftMarker();
+});
+
+ui.buildingEnterButton.addEventListener('click', () => {
+  if (!pendingBuilding) {
+    return;
+  }
+
+  const destination = pendingBuilding;
+  ui.buildingDialog.close();
+  setStatus('Spielfigur bewegt sich …');
+  movePlayerTo(destination, () => setStatus('Du betrittst das Gebäude.'));
+});
+
+ui.buildingCancelButton.addEventListener('click', () => {
+  ui.buildingDialog.close();
+  setStatus('Du betrittst das Gebäude nicht.');
+});
+
+ui.buildingDialog.addEventListener('close', () => {
+  pendingBuilding = null;
 });
 
 ui.locationForm.addEventListener('submit', async (event) => {
