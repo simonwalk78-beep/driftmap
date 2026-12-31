@@ -3,10 +3,27 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const app = readFileSync(new URL('../app.mjs', import.meta.url), 'utf8');
+const style = JSON.parse(readFileSync(new URL('../map-style.json', import.meta.url), 'utf8'));
 
-test('verwendet beschriftungsfreie Kacheln ohne API-Key', () => {
-  assert.match(app, /tile\.mierune\.co\.jp\/mierune_mono/);
-  assert.doesNotMatch(app, /basemaps\.cartocdn\.com/);
+test('verwendet MapLibre mit lokalem OpenFreeMap-Style', () => {
+  assert.match(app, /maplibregl/);
+  assert.match(app, /map-style\.json/);
+  assert.doesNotMatch(app, /L\.tileLayer|mierune|cartocdn|leaflet/i);
+});
+
+test('Style enthält keine Textlayer', () => {
+  assert.equal(style.layers.some((layer) => layer.type === 'symbol'), false);
+  assert.equal('glyphs' in style, false);
+  assert.equal('sprite' in style, false);
+  assert.match(style.sources.openmaptiles.attribution, /OpenStreetMap/);
+});
+
+test('Style enthält Straßen, Wälder, Gebäude und Berggipfel', () => {
+  const sourceLayers = new Set(style.layers.map((layer) => layer['source-layer']).filter(Boolean));
+  assert.ok(sourceLayers.has('transportation'));
+  assert.ok(sourceLayers.has('landcover'));
+  assert.ok(sourceLayers.has('building'));
+  assert.ok(style.layers.some((layer) => layer['source-layer'] === 'mountain_peak'));
 });
 
 test('enthält keine Karten-Tooltips', () => {
