@@ -44,6 +44,7 @@ const ui = {
 let auth = null;
 let db = null;
 let map = null;
+let mapPromise = null;
 let currentUser = null;
 let unsubscribeLocations = null;
 let locations = [];
@@ -58,30 +59,62 @@ function setStatus(message, isError = false) {
 }
 
 function clearDraftMarker() {
-  if (draftMarker && map) {
-    map.removeLayer(draftMarker);
+  if (draftMarker) {
+    draftMarker.remove();
   }
   draftMarker = null;
 }
 
-function ensureMap() {
-  if (!window.L) {
+async function ensureMap() {
+  if (!window.maplibregl) {
     setStatus('Die Kartenbibliothek konnte nicht geladen werden.', true);
     return;
   }
 
-  if (!map) {
-    map = window.L.map('map').setView([51.1657, 10.4515], 6);
-    window.L.tileLayer('https://tile.mierune.co.jp/mierune_mono/{z}/{x}/{y}.png', {
-      maxZoom: 20,
-      attribution: '&copy; <a href="https://mierune.co.jp">MIERUNE Inc.</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
-    }).addTo(map);
-    map.getContainer().querySelector('.leaflet-control-zoom-in')?.removeAttribute('title');
-    map.getContainer().querySelector('.leaflet-control-zoom-out')?.removeAttribute('title');
-    map.on('click', handleMapClick);
+  if (map) {
+    map.resize();
+    return;
   }
 
-  window.requestAnimationFrame(() => map.invalidateSize());
+  if (mapPromise) {
+    return mapPromise;
+  }
+
+  mapPromise = (async () => {
+    try {
+      const response = await fetch('./map-style.json');
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const style = await response.json();
+
+      map = new window.maplibregl.Map({
+        container: 'map',
+        style,
+        center: [10.4515, 51.1657],
+        zoom: 6,
+        attributionControl: false
+      });
+      map.addControl(new window.maplibregl.AttributionControl({ compact: true }));
+      map.on('click', handleMapClick);
+      map.on('load', () => {
+        map.resize();
+        syncMarkers();
+      });
+      map.on('error', (event) => {
+        if (event?.error) {
+          setStatus(`Kartenfehler: ${event.error.message}`, true);
+        }
+      });
+      syncMarkers();
+    } catch (error) {
+      setStatus(`Karte konnte nicht geladen werden: ${error.message}`, true);
+    } finally {
+      mapPromise = null;
+    }
+  })();
+
+  return mapPromise;
 }
 
 function handleMapClick(event) {
@@ -91,7 +124,7 @@ function handleMapClick(event) {
 
   placementMode = false;
   setStatus('');
-  openLocationDialog(null, event.latlng);
+  openLocationDialog(null, { lat: event.lngLat.lat, lng: event.lngLat.lng });
 }
 
 function openLocationDialog(location = null, position = null) {
@@ -105,9 +138,11 @@ function openLocationDialog(location = null, position = null) {
   clearDraftMarker();
 
   if (!location && position && map) {
-    draftMarker = window.L.marker([position.lat, position.lng], { draggable: true }).addTo(map);
+    draftMarker = new window.maplibregl.Marker({ draggable: true })
+      .setLngLat([position.lng, position.lat])
+      .addTo(map);
     draftMarker.on('dragend', () => {
-      const nextPosition = draftMarker.getLatLng();
+      const nextPosition = draftMarker.getLngLat();
       ui.locationLatitude.value = nextPosition.lat;
       ui.locationLongitude.value = nextPosition.lng;
     });
@@ -118,13 +153,16 @@ function openLocationDialog(location = null, position = null) {
   }
 }
 
-function focusLocation(location) {
-  ensureMap();
+async function focusLocation(location) {
+  await ensureMap();
   if (!map) {
     return;
   }
 
-  map.setView([location.latitude, location.longitude], Math.max(map.getZoom(), 12));
+  map.flyTo({
+    center: [location.longitude, location.latitude],
+    zoom: Math.max(map.getZoom(), 12)
+  });
 }
 
 async function handleMarkerDrag(id, marker) {
@@ -132,7 +170,7 @@ async function handleMarkerDrag(id, marker) {
     return;
   }
 
-  const position = marker.getLatLng();
+  const position = marker.getLngLat();
   setStatus('Position wird gespeichert …');
 
   try {
@@ -148,14 +186,14 @@ async function handleMarkerDrag(id, marker) {
 }
 
 function syncMarkers() {
-  if (!map) {
+  if (!map || !window.maplibregl) {
     return;
   }
 
   const visibleIds = new Set(locations.map((location) => location.id));
   for (const [id, marker] of markers) {
     if (!visibleIds.has(id)) {
-      map.removeLayer(marker);
+      marker.remove();
       markers.delete(id);
     }
   }
@@ -163,8 +201,11 @@ function syncMarkers() {
   for (const location of locations) {
     let marker = markers.get(location.id);
     if (!marker) {
-      marker = window.L.marker([location.latitude, location.longitude], { draggable: true }).addTo(map);
-      marker.on('click', () => {
+      marker = new window.maplibregl.Marker({ draggable: true })
+        .setLngLat([location.longitude, location.latitude])
+        .addTo(map);
+      marker.on('click', (event) => {
+        event.originalEvent?.stopPropagation();
         const currentLocation = locations.find((item) => item.id === location.id);
         if (currentLocation) {
           openLocationDialog(currentLocation);
@@ -173,7 +214,7 @@ function syncMarkers() {
       marker.on('dragend', () => handleMarkerDrag(location.id, marker));
       markers.set(location.id, marker);
     } else {
-      marker.setLatLng([location.latitude, location.longitude]);
+      marker.setLngLat([location.longitude, location.latitude]);
     }
   }
 }
@@ -257,10 +298,8 @@ function subscribeToLocations() {
 
 function clearLocations() {
   locations = [];
-  if (map) {
-    for (const marker of markers.values()) {
-      map.removeLayer(marker);
-    }
+  for (const marker of markers.values()) {
+    marker.remove();
   }
   markers.clear();
   ui.locationList.replaceChildren();

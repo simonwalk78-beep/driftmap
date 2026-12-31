@@ -14,7 +14,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 ## Karte
 
-Die Karte verwendet beschriftungsfreie Kacheln von MIERUNE auf OpenStreetMap-Basis. Ortsnamen und optionale Texte sind auf der Karte ausgeblendet. Die erforderlichen Quellenangaben zu MIERUNE, OpenMapTiles und OpenStreetMap bleiben sichtbar.
+Die Karte verwendet MapLibre mit OpenFreeMap-Vektorkacheln auf OpenStreetMap-Basis. Der eigene Style blendet alle Textlayer aus; kleine Straßen, Wälder, Gebäude und Berggipfel bleiben sichtbar. Die erforderlichen Quellenangaben zu OpenFreeMap, OpenMapTiles und OpenStreetMap bleiben sichtbar.
 
 ## Firebase einrichten
 

@@ -50,6 +50,10 @@ button.secondary:hover {
   display: none !important;
 }
 
+.maplibregl-marker {
+  cursor: pointer;
+}
+
 .login-view {
   min-height: 100vh;
   display: grid;
