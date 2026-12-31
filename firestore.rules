@@ -17,5 +17,10 @@ service cloud.firestore {
       allow read, write: if allowedUser()
         && request.auth.uid == userId;
     }
+
+    match /users/{userId}/saves/{slotId} {
+      allow read, write: if allowedUser()
+        && request.auth.uid == userId;
+    }
   }
 }
