@@ -64,6 +64,7 @@ button.secondary:hover {
 }
 
 #buildingDialog form,
+#combatDialog form,
 #locationPermissionDialog form {
   display: grid;
   gap: 14px;
@@ -71,6 +72,8 @@ button.secondary:hover {
 
 #buildingDialog h2,
 #buildingDialog p,
+#combatDialog h2,
+#combatDialog p,
 #locationPermissionDialog h2,
 #locationPermissionDialog p {
   margin: 0;

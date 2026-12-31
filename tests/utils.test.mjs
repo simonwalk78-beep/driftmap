@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import {
   ALLOWED_EMAIL,
   BUILDING_OUTCOMES,
+  consumeMovementUnits,
   featureContainsPoint,
+  FLEE_MOVEMENT_COST,
   findBuildingOnPath,
   findPathAroundObstacles,
   isAllowedUser,
+  isCombatWon,
   isFirebaseConfigValid,
   normalizeLocationInput,
+  reduceInventory,
+  rollCombatDice,
   selectBuildingOutcome,
   sortLocations
 } from '../utils.mjs';
@@ -102,6 +107,42 @@ test('wählt Gebäude-Ereignisse nach Wahrscheinlichkeit', () => {
   assert.equal(selectBuildingOutcome(0).id, 'food');
   assert.equal(selectBuildingOutcome(17.39).id, 'weapon');
   assert.equal(selectBuildingOutcome(99.99).id, 'locked');
+});
+
+test('verbraucht nach 20 Wegeneinheiten eine Einheit Nahrung', () => {
+  assert.deepEqual(consumeMovementUnits({ food: 2, movementUnits: 19 }, 1), {
+    food: 1,
+    movementUnits: 0,
+    foodConsumed: 1,
+    foodShortage: false
+  });
+  assert.equal(FLEE_MOVEMENT_COST, 5);
+  assert.deepEqual(consumeMovementUnits({ food: 1, movementUnits: 18 }, FLEE_MOVEMENT_COST), {
+    food: 0,
+    movementUnits: 3,
+    foodConsumed: 1,
+    foodShortage: false
+  });
+});
+
+test('verbraucht keine negative Nahrung und meldet einen Mangel', () => {
+  const result = consumeMovementUnits({ food: 0, movementUnits: 19 }, 1);
+  assert.equal(result.food, 0);
+  assert.equal(result.foodConsumed, 0);
+  assert.equal(result.foodShortage, true);
+});
+
+test('halbiert beim Kampfverlust Nahrung und Waffen', () => {
+  assert.deepEqual(reduceInventory({ food: 5, weapon: 3 }), { food: 2, weapon: 1 });
+  assert.deepEqual(reduceInventory({ food: 1, weapon: 1 }), { food: 0, weapon: 0 });
+});
+
+test('verwendet einen sechsseitigen Kampfwürfel mit 50 Prozent Gewinnchance', () => {
+  assert.equal(rollCombatDice(() => 0), 1);
+  assert.equal(rollCombatDice(() => 0.99), 6);
+  assert.equal(isCombatWon(3), false);
+  assert.equal(isCombatWon(4), true);
+  assert.equal(isCombatWon(6), true);
 });
 
 test('erkennt Punkte in Polygon- und MultiPolygon-Gebäuden', () => {

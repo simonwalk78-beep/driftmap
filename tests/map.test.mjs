@@ -45,8 +45,19 @@ test('enthält Fullscreen-Menü, Inventar und Versionsanzeige', () => {
   assert.match(app, /menuPanel/);
   assert.match(app, /versionLabel/);
   assert.match(app, /inventoryFood/);
+  assert.match(app, /movementUnits/);
   assert.match(app, /leaveBuildingButton/);
   assert.match(html, /inventory-bar/);
+});
+
+test('enthält Kampf-, Flucht- und Verlustlogik', () => {
+  assert.match(app, /combatDialog/);
+  assert.match(app, /fightButton/);
+  assert.match(app, /fleeButton/);
+  assert.match(app, /rollCombatDice/);
+  assert.match(app, /reduceInventory/);
+  assert.match(app, /relocatePlayerToSafePosition\(5000\)/);
+  assert.match(html, /id="combatDialog"/);
 });
 
 test('Firestore-Regeln enthalten das Inventar', () => {

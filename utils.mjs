@@ -94,6 +94,40 @@ export function selectBuildingOutcome(roll) {
   return BUILDING_OUTCOMES[BUILDING_OUTCOMES.length - 1];
 }
 
+export const MOVEMENT_UNITS_PER_FOOD = 20;
+export const FLEE_MOVEMENT_COST = 5;
+
+export function consumeMovementUnits(state, units) {
+  const food = Math.max(0, Number(state.food) || 0);
+  const movementUnits = Math.max(0, Number(state.movementUnits) || 0);
+  const totalUnits = movementUnits + units;
+  const requiredFood = Math.floor(totalUnits / MOVEMENT_UNITS_PER_FOOD);
+  const foodConsumed = Math.min(food, requiredFood);
+
+  return {
+    food: food - foodConsumed,
+    movementUnits: totalUnits % MOVEMENT_UNITS_PER_FOOD,
+    foodConsumed,
+    foodShortage: requiredFood > food
+  };
+}
+
+export function reduceInventory(inventory) {
+  return {
+    ...inventory,
+    food: Math.floor(Math.max(0, Number(inventory.food) || 0) / 2),
+    weapon: Math.floor(Math.max(0, Number(inventory.weapon) || 0) / 2)
+  };
+}
+
+export function rollCombatDice(random = Math.random) {
+  return Math.min(6, Math.floor(random() * 6) + 1);
+}
+
+export function isCombatWon(roll) {
+  return roll >= 4;
+}
+
 export function pointInRing(point, ring) {
   const [lng, lat] = point;
   let inside = false;

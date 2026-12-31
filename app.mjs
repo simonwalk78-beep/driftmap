@@ -18,11 +18,17 @@ import {
   setDoc
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {
+  consumeMovementUnits,
   featureContainsPoint,
+  FLEE_MOVEMENT_COST,
   findPathAroundObstacles,
   isAllowedUser,
+  isCombatWon,
   isFirebaseConfigValid,
+  MOVEMENT_UNITS_PER_FOOD,
   normalizeLocationInput,
+  reduceInventory,
+  rollCombatDice,
   selectBuildingOutcome,
   sortLocations
 } from './utils.mjs';
@@ -51,12 +57,16 @@ const ui = {
   buildingDialog: byId('buildingDialog'),
   buildingEnterButton: byId('buildingEnterButton'),
   buildingCancelButton: byId('buildingCancelButton'),
+  combatDialog: byId('combatDialog'),
+  fightButton: byId('fightButton'),
+  fleeButton: byId('fleeButton'),
   menuButton: byId('menuButton'),
   menuCloseButton: byId('menuCloseButton'),
   menuPanel: byId('menuPanel'),
   versionLabel: byId('versionLabel'),
   inventoryFood: byId('inventoryFood'),
   inventoryWeapon: byId('inventoryWeapon'),
+  movementUnits: byId('movementUnits'),
   leaveBuildingButton: byId('leaveBuildingButton'),
   saveSlot1Button: byId('saveSlot1Button'),
   saveSlot2Button: byId('saveSlot2Button'),
@@ -83,11 +93,13 @@ const markers = new Map();
 let playerMarker = null;
 let movementFrame = null;
 let pendingBuilding = null;
+let pendingHostileBuilding = null;
 let activeBuilding = null;
 let isInsideBuilding = false;
 let gameStartInitialized = false;
 let locationPermissionRequested = false;
 let inventory = { food: 0, weapon: 0 };
+let movementUnits = 0;
 
 function setStatus(message, isError = false) {
   ui.statusText.textContent = message;
@@ -346,9 +358,11 @@ function isAreaClear(lng, lat, radiusMeters = 200) {
   return !features.some((feature) => feature.layer?.['source-layer'] === 'building');
 }
 
-function findSafePosition(start) {
-  let current = { lng: start.lng, lat: start.lat };
+function findSafePosition(start, distanceMeters = 0) {
   const angle = Math.random() * Math.PI * 2;
+  let current = distanceMeters > 0
+    ? offsetPosition(start, angle, distanceMeters)
+    : { lng: start.lng, lat: start.lat };
 
   for (let attempt = 0; attempt < 100; attempt++) {
     if (isAreaClear(current.lng, current.lat)) {
@@ -360,25 +374,67 @@ function findSafePosition(start) {
   return current;
 }
 
-function relocatePlayerToSafePosition() {
+function relocatePlayerToSafePosition(distanceMeters = 0) {
   if (!playerMarker) {
     return;
   }
 
-  const safe = findSafePosition(playerMarker.getLngLat());
+  const safe = findSafePosition(playerMarker.getLngLat(), distanceMeters);
   playerMarker.setLngLat([safe.lng, safe.lat]);
   isInsideBuilding = false;
   activeBuilding = null;
   updateLeaveBuildingButton();
+  if (map) {
+    map.flyTo({ center: [safe.lng, safe.lat], zoom: 14 });
+  }
 }
 
 function renderInventory() {
   ui.inventoryFood.textContent = inventory.food;
   ui.inventoryWeapon.textContent = inventory.weapon;
+  ui.movementUnits.textContent = `${movementUnits}/${MOVEMENT_UNITS_PER_FOOD}`;
 }
 
 function updateLeaveBuildingButton() {
   ui.leaveBuildingButton.disabled = !isInsideBuilding;
+}
+
+async function persistInventory() {
+  if (!currentUser) {
+    return;
+  }
+
+  try {
+    await setDoc(
+      doc(db, 'users', currentUser.uid, 'inventory', 'game'),
+      { ...inventory, movementUnits },
+      { merge: true }
+    );
+  } catch (error) {
+    setStatus(`Inventar-Fehler: ${error.message}`, true);
+  }
+}
+
+function registerMovement(units) {
+  const result = consumeMovementUnits({ food: inventory.food, movementUnits }, units);
+  inventory.food = result.food;
+  movementUnits = result.movementUnits;
+  renderInventory();
+  void persistInventory();
+  return result;
+}
+
+function movementNotice(result) {
+  if (!result) {
+    return '';
+  }
+  if (result.foodShortage) {
+    return ' Keine Nahrung mehr vorhanden.';
+  }
+  if (result.foodConsumed > 0) {
+    return ' Eine Einheit Nahrung wurde verbraucht.';
+  }
+  return '';
 }
 
 async function loadInventory() {
@@ -395,9 +451,11 @@ async function loadInventory() {
         food: snapshot.data().food || 0,
         weapon: snapshot.data().weapon || 0
       };
+      movementUnits = snapshot.data().movementUnits || 0;
     } else {
       inventory = { food: 0, weapon: 0 };
-      await setDoc(inventoryRef, inventory);
+      movementUnits = 0;
+      await setDoc(inventoryRef, { ...inventory, movementUnits });
     }
 
     renderInventory();
@@ -409,20 +467,7 @@ async function loadInventory() {
 async function addInventoryItem(type) {
   inventory[type] += 1;
   renderInventory();
-
-  if (!currentUser) {
-    return;
-  }
-
-  try {
-    await setDoc(
-      doc(db, 'users', currentUser.uid, 'inventory', 'game'),
-      { [type]: inventory[type] },
-      { merge: true }
-    );
-  } catch (error) {
-    setStatus(`Inventar-Fehler: ${error.message}`, true);
-  }
+  await persistInventory();
 }
 
 async function saveGame(slot) {
@@ -438,6 +483,7 @@ async function saveGame(slot) {
       latitude: position.lat,
       food: inventory.food,
       weapon: inventory.weapon,
+      movementUnits,
       savedAt: serverTimestamp()
     });
     setStatus(`Slot ${slot} gespeichert.`);
@@ -463,7 +509,12 @@ async function loadGame(slot) {
       food: data.food || 0,
       weapon: data.weapon || 0
     };
+    movementUnits = data.movementUnits || 0;
     renderInventory();
+    if (ui.combatDialog.open) {
+      ui.combatDialog.close();
+    }
+    pendingHostileBuilding = null;
 
     if (playerMarker) {
       playerMarker.setLngLat([data.longitude, data.latitude]);
@@ -473,7 +524,10 @@ async function loadGame(slot) {
     isInsideBuilding = false;
     activeBuilding = null;
     updateLeaveBuildingButton();
-    await setDoc(doc(db, 'users', currentUser.uid, 'inventory', 'game'), inventory);
+    await setDoc(doc(db, 'users', currentUser.uid, 'inventory', 'game'), {
+      ...inventory,
+      movementUnits
+    });
     setStatus(`Slot ${slot} geladen.`);
     return true;
   } catch (error) {
@@ -482,16 +536,46 @@ async function loadGame(slot) {
   }
 }
 
-async function resolveBuildingEntry(building) {
+function closeCombatDialog() {
+  if (ui.combatDialog.open) {
+    ui.combatDialog.close();
+  }
+  pendingHostileBuilding = null;
+}
+
+function fleeFromHostileBuilding(previousMovement = null) {
+  const result = registerMovement(FLEE_MOVEMENT_COST);
+  closeCombatDialog();
+  relocatePlayerToSafePosition();
+  setStatus(
+    `Du fliehst. ${FLEE_MOVEMENT_COST} Wegeneinheiten verbraucht.` +
+    `${movementNotice(previousMovement)}${movementNotice(result)}`
+  );
+}
+
+function handleHostileEncounter(building, movementResult) {
+  isInsideBuilding = false;
+  activeBuilding = building;
+  updateLeaveBuildingButton();
+
+  if (inventory.weapon > 0) {
+    pendingHostileBuilding = building;
+    if (!ui.combatDialog.open) {
+      ui.combatDialog.showModal();
+    }
+    setStatus(`Feindliche Bewohner! Kämpfen oder fliehen?${movementNotice(movementResult)}`);
+    return;
+  }
+
+  fleeFromHostileBuilding(movementResult);
+}
+
+async function resolveBuildingEntry(building, movementResult = null) {
   const outcome = selectBuildingOutcome(Math.random() * 100);
   activeBuilding = building;
 
   if (outcome.id === 'hostile') {
-    isInsideBuilding = false;
-    activeBuilding = null;
-    updateLeaveBuildingButton();
-    relocatePlayerToSafePosition();
-    setStatus('Das Gebäude ist bewohnt und feindlich!');
+    handleHostileEncounter(building, movementResult);
     return;
   }
 
@@ -502,7 +586,7 @@ async function resolveBuildingEntry(building) {
     if (building?.safe && playerMarker) {
       playerMarker.setLngLat([building.safe.lng, building.safe.lat]);
     }
-    setStatus('Das Gebäude ist verschlossen.');
+    setStatus(`Das Gebäude ist verschlossen.${movementNotice(movementResult)}`);
     return;
   }
 
@@ -511,17 +595,17 @@ async function resolveBuildingEntry(building) {
 
   if (outcome.id === 'food') {
     await addInventoryItem('food');
-    setStatus('Du findest Nahrung.');
+    setStatus(`Du findest Nahrung.${movementNotice(movementResult)}`);
     return;
   }
 
   if (outcome.id === 'weapon') {
     await addInventoryItem('weapon');
-    setStatus('Du findest eine Waffe.');
+    setStatus(`Du findest eine Waffe.${movementNotice(movementResult)}`);
     return;
   }
 
-  setStatus(outcome.label);
+  setStatus(`${outcome.label}.${movementNotice(movementResult)}`);
 }
 
 function handleMapClick(event) {
@@ -550,9 +634,10 @@ function handleMapClick(event) {
   }
 
   if (isInsideBuilding) {
+    const result = registerMovement(1);
     relocatePlayerToSafePosition();
     activeBuilding = null;
-    setStatus('Du verlässt das Gebäude.');
+    setStatus(`Du verlässt das Gebäude.${movementNotice(result)}`);
     return;
   }
 
@@ -582,7 +667,10 @@ function handleMapClick(event) {
   }
 
   setStatus('Spielfigur sucht einen Weg …');
-  movePlayerAlongPath(path, () => setStatus('Du bist angekommen.'));
+  movePlayerAlongPath(path, () => {
+    const result = registerMovement(1);
+    setStatus(`Du bist angekommen.${movementNotice(result)}`);
+  });
 }
 
 function openLocationDialog(location = null, position = null) {
@@ -790,6 +878,8 @@ function handleAuthStateChanged(user) {
   }
   clearLocations();
   inventory = { food: 0, weapon: 0 };
+  movementUnits = 0;
+  closeCombatDialog();
   renderInventory();
   isInsideBuilding = false;
   activeBuilding = null;
@@ -858,7 +948,10 @@ ui.buildingEnterButton.addEventListener('click', () => {
   const destination = { lng: building.lng, lat: building.lat };
   ui.buildingDialog.close();
   setStatus('Spielfigur bewegt sich …');
-  movePlayerTo(destination, () => resolveBuildingEntry(building));
+  movePlayerTo(destination, async () => {
+    const result = registerMovement(1);
+    await resolveBuildingEntry(building, result);
+  });
 });
 
 ui.buildingCancelButton.addEventListener('click', () => {
@@ -868,6 +961,45 @@ ui.buildingCancelButton.addEventListener('click', () => {
 
 ui.buildingDialog.addEventListener('close', () => {
   pendingBuilding = null;
+});
+
+ui.fightButton.addEventListener('click', () => {
+  const building = pendingHostileBuilding;
+  if (!building || inventory.weapon < 1) {
+    return;
+  }
+
+  const roll = rollCombatDice();
+  const won = isCombatWon(roll);
+  closeCombatDialog();
+
+  if (won) {
+    isInsideBuilding = true;
+    activeBuilding = building;
+    updateLeaveBuildingButton();
+    setStatus(`Würfel: ${roll}. Du gewinnst den Kampf. Das Gebäude kann verlassen werden.`);
+    return;
+  }
+
+  inventory = reduceInventory(inventory);
+  renderInventory();
+  void persistInventory();
+  relocatePlayerToSafePosition(5000);
+  setStatus(
+    `Würfel: ${roll}. Du verlierst den Kampf. ` +
+    'Du wirst zufällig 5 km entfernt und verlierst 50 % deines Inventars.'
+  );
+});
+
+ui.fleeButton.addEventListener('click', () => {
+  if (!pendingHostileBuilding) {
+    return;
+  }
+  fleeFromHostileBuilding();
+});
+
+ui.combatDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
 });
 
 ui.locationAllowButton.addEventListener('click', () => {
@@ -894,9 +1026,10 @@ ui.leaveBuildingButton.addEventListener('click', () => {
     return;
   }
 
+  const result = registerMovement(1);
   relocatePlayerToSafePosition();
   activeBuilding = null;
-  setStatus('Du verlässt das Gebäude.');
+  setStatus(`Du verlässt das Gebäude.${movementNotice(result)}`);
 });
 
 ui.saveSlot1Button.addEventListener('click', () => saveGame('1'));
