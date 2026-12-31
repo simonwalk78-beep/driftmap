@@ -6,7 +6,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 - Nur für das freigegebene Google-Konto nutzbar
 - Fullscreen-Karte mit Menü und Versionsanzeige
-- Inventar für Nahrung und Waffen
+- Inventar für Nahrung und Waffen, immer oben sichtbar
 - GPS-Start beim Game-Start
 - Manuelle Speicher-Slots für Standort und Inventar
 - Spielfigur per Klick auf der Karte bewegen
@@ -20,7 +20,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 ## Karte
 
-Die Karte verwendet MapLibre mit OpenFreeMap-Vektorkacheln auf OpenStreetMap-Basis. Beim Game-Start wird die GPS-Position verwendet; ohne GPS wird Berlin als Start verwendet. Der eigene Style blendet alle Textlayer aus; kleine Straßen, Wälder, Gebäude und Berggipfel bleiben sichtbar. Die erforderlichen Quellenangaben zu OpenFreeMap, OpenMapTiles und OpenStreetMap bleiben sichtbar.
+Die Karte verwendet MapLibre mit OpenFreeMap-Vektorkacheln auf OpenStreetMap-Basis. Beim Game-Start wird zuerst der neueste Speicher-Slot geladen. Existiert kein Slot, erscheint eine einmalige Standortabfrage; ohne Freigabe oder GPS wird Berlin verwendet. Der eigene Style blendet alle Textlayer aus; kleine Straßen, Wälder, Gebäude und Berggipfel bleiben sichtbar. Die erforderlichen Quellenangaben zu OpenFreeMap, OpenMapTiles und OpenStreetMap bleiben sichtbar.
 
 ## Gebäude-Ereignisse
 
@@ -28,7 +28,7 @@ Beim Betreten eines Gebäudes werden normalisierte Wahrscheinlichkeiten verwende
 
 ## Speichern
 
-Über das Menü können zwei Slots manuell gespeichert und geladen werden. Jeder Slot speichert Standort, Nahrung und Waffen.
+Über das Menü können zwei Slots manuell gespeichert und geladen werden. Jeder Slot speichert Standort, Nahrung und Waffen. Beim Game-Start wird automatisch der neueste Slot geladen.
 
 ## Firebase einrichten
 

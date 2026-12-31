@@ -60,7 +60,10 @@ const ui = {
   saveSlot1Button: byId('saveSlot1Button'),
   saveSlot2Button: byId('saveSlot2Button'),
   loadSlot1Button: byId('loadSlot1Button'),
-  loadSlot2Button: byId('loadSlot2Button')
+  loadSlot2Button: byId('loadSlot2Button'),
+  locationPermissionDialog: byId('locationPermissionDialog'),
+  locationAllowButton: byId('locationAllowButton'),
+  locationDenyButton: byId('locationDenyButton')
 };
 
 ui.versionLabel.textContent = 'v0.1.0';
@@ -81,6 +84,8 @@ let movementFrame = null;
 let pendingBuilding = null;
 let activeBuilding = null;
 let isInsideBuilding = false;
+let gameStartInitialized = false;
+let locationPermissionRequested = false;
 let inventory = { food: 0, weapon: 0 };
 
 function setStatus(message, isError = false) {
@@ -104,6 +109,7 @@ async function ensureMap() {
   if (map) {
     map.resize();
     ensurePlayerMarker();
+    initializeGameStart();
     return;
   }
 
@@ -132,6 +138,7 @@ async function ensureMap() {
         ensurePlayerMarker();
         map.resize();
         syncMarkers();
+        initializeGameStart();
       });
       map.on('error', (event) => {
         if (event?.error) {
@@ -162,13 +169,16 @@ function ensurePlayerMarker() {
   playerMarker = new window.maplibregl.Marker({ element })
     .setLngLat([center.lng, center.lat])
     .addTo(map);
-  setStatus('GPS-Position wird bestimmt …');
+  setStatus('Spiel wird geladen …');
+}
 
+function requestGpsPosition() {
   if (!navigator.geolocation) {
-    setStatus('GPS nicht verfügbar. Klicke auf die Karte, um die Spielfigur zu bewegen.');
+    setStatus('GPS nicht verfügbar. Starte in Berlin.');
     return;
   }
 
+  setStatus('GPS-Position wird bestimmt …');
   navigator.geolocation.getCurrentPosition(
     (position) => {
       if (!playerMarker) {
@@ -180,9 +190,54 @@ function ensurePlayerMarker() {
       map.flyTo({ center: [longitude, latitude], zoom: 14 });
       setStatus('Klicke auf die Karte, um die Spielfigur zu bewegen.');
     },
-    () => setStatus('GPS nicht verfügbar. Klicke auf die Karte, um die Spielfigur zu bewegen.'),
+    () => setStatus('GPS nicht verfügbar. Starte in Berlin.'),
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
   );
+}
+
+async function loadLastSaveSlot() {
+  if (!currentUser) {
+    return false;
+  }
+
+  try {
+    const slots = await Promise.all(['1', '2'].map(async (slot) => {
+      const snapshot = await getDoc(doc(db, 'users', currentUser.uid, 'saves', slot));
+      return snapshot.exists() ? { slot, data: snapshot.data() } : null;
+    }));
+
+    const saves = slots.filter(Boolean);
+    if (!saves.length) {
+      return false;
+    }
+
+    saves.sort((a, b) => {
+      const aTime = a.data.savedAt?.toMillis?.() || 0;
+      const bTime = b.data.savedAt?.toMillis?.() || 0;
+      return bTime - aTime;
+    });
+
+    return loadGame(saves[0].slot);
+  } catch (error) {
+    setStatus(`Speicher-Slots konnten nicht geladen werden: ${error.message}`, true);
+    return false;
+  }
+}
+
+async function initializeGameStart() {
+  if (!currentUser || gameStartInitialized) {
+    return;
+  }
+
+  gameStartInitialized = true;
+  const loaded = await loadLastSaveSlot();
+
+  if (!loaded && !locationPermissionRequested) {
+    locationPermissionRequested = true;
+    if (!ui.locationPermissionDialog.open) {
+      ui.locationPermissionDialog.showModal();
+    }
+  }
 }
 
 function movePlayerTo(destination, onComplete) {
@@ -357,14 +412,14 @@ async function saveGame(slot) {
 
 async function loadGame(slot) {
   if (!currentUser) {
-    return;
+    return false;
   }
 
   try {
     const snapshot = await getDoc(doc(db, 'users', currentUser.uid, 'saves', slot));
     if (!snapshot.exists()) {
       setStatus(`Slot ${slot} ist leer.`, true);
-      return;
+      return false;
     }
 
     const data = snapshot.data();
@@ -384,8 +439,10 @@ async function loadGame(slot) {
     updateLeaveBuildingButton();
     await setDoc(doc(db, 'users', currentUser.uid, 'inventory', 'game'), inventory);
     setStatus(`Slot ${slot} geladen.`);
+    return true;
   } catch (error) {
     setStatus(`Laden fehlgeschlagen: ${error.message}`, true);
+    return false;
   }
 }
 
@@ -681,6 +738,7 @@ function handleAuthStateChanged(user) {
   renderInventory();
   isInsideBuilding = false;
   activeBuilding = null;
+  gameStartInitialized = false;
   updateLeaveBuildingButton();
   if (movementFrame) {
     cancelAnimationFrame(movementFrame);
@@ -755,6 +813,22 @@ ui.buildingCancelButton.addEventListener('click', () => {
 
 ui.buildingDialog.addEventListener('close', () => {
   pendingBuilding = null;
+});
+
+ui.locationAllowButton.addEventListener('click', () => {
+  ui.locationPermissionDialog.close();
+  requestGpsPosition();
+});
+
+ui.locationDenyButton.addEventListener('click', () => {
+  ui.locationPermissionDialog.close();
+  setStatus('Standort nicht freigegeben. Starte in Berlin.');
+});
+
+ui.locationPermissionDialog.addEventListener('cancel', (event) => {
+  event.preventDefault();
+  ui.locationPermissionDialog.close();
+  setStatus('Standort nicht freigegeben. Starte in Berlin.');
 });
 
 ui.menuButton.addEventListener('click', () => ui.menuPanel.classList.toggle('hidden'));

@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 const app = readFileSync(new URL('../app.mjs', import.meta.url), 'utf8');
 const style = JSON.parse(readFileSync(new URL('../map-style.json', import.meta.url), 'utf8'));
 const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 test('verwendet MapLibre mit lokalem OpenFreeMap-Style', () => {
   assert.match(app, /maplibregl/);
@@ -42,6 +44,7 @@ test('enthält Fullscreen-Menü, Inventar und Versionsanzeige', () => {
   assert.match(app, /versionLabel/);
   assert.match(app, /inventoryFood/);
   assert.match(app, /leaveBuildingButton/);
+  assert.match(html, /inventory-bar/);
 });
 
 test('Firestore-Regeln enthalten das Inventar', () => {
@@ -58,4 +61,10 @@ test('enthält GPS-Start und zwei Speicher-Slots', () => {
 
 test('Firestore-Regeln enthalten Speicher-Slots', () => {
   assert.match(rules, /saves/);
+});
+
+test('enthält einmalige Standortabfrage und automatischen Slot-Start', () => {
+  assert.match(app, /locationPermissionDialog/);
+  assert.match(app, /loadLastSaveSlot/);
+  assert.match(app, /initializeGameStart/);
 });

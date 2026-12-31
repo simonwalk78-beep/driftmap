@@ -63,13 +63,16 @@ button.secondary:hover {
   box-shadow: 0 0 0 2px #1769aa;
 }
 
-#buildingDialog form {
+#buildingDialog form,
+#locationPermissionDialog form {
   display: grid;
   gap: 14px;
 }
 
 #buildingDialog h2,
-#buildingDialog p {
+#buildingDialog p,
+#locationPermissionDialog h2,
+#locationPermissionDialog p {
   margin: 0;
 }
 
@@ -432,5 +435,130 @@ dialog::backdrop {
   .game-status {
     background: #1f2937;
     color: #f3f4f6;
+  }
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #0b0d10;
+  --surface: #151a1f;
+  --surface-2: #1f272e;
+  --text: #e6e3dc;
+  --muted: #9aa7b0;
+  --accent: #8ea3b0;
+  --border: #2c353d;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+button {
+  background: var(--accent);
+  color: #0b0d10;
+}
+
+button:hover {
+  background: #a7b8c2;
+}
+
+button.secondary {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+button.secondary:hover {
+  background: #2c353d;
+}
+
+.login-card,
+.menu-panel,
+dialog,
+#versionLabel,
+.game-status {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.login-card p,
+#loginStatus,
+#userEmail,
+#statusText,
+.location-note,
+.location-coordinates,
+.hint,
+.menu-section p {
+  color: var(--muted);
+}
+
+.location-item {
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.location-name {
+  color: var(--accent);
+}
+
+#locationForm input,
+#locationForm textarea {
+  background: #0f1418;
+  color: var(--text);
+  border-color: var(--border);
+}
+
+#map {
+  background: var(--bg);
+}
+
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-attrib a {
+  background: rgba(11, 13, 16, 0.78);
+  color: var(--muted);
+}
+
+.player-marker {
+  background: var(--accent);
+  border-color: var(--bg);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.error {
+  color: #d98c8c;
+}
+
+.inventory-bar {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 1000;
+  display: flex;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+}
+
+.inventory-bar > span {
+  color: var(--muted);
+}
+
+.inventory-bar > span > span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 600px) {
+  .inventory-bar {
+    top: 64px;
   }
 }
