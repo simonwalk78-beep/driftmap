@@ -56,7 +56,11 @@ const ui = {
   versionLabel: byId('versionLabel'),
   inventoryFood: byId('inventoryFood'),
   inventoryWeapon: byId('inventoryWeapon'),
-  leaveBuildingButton: byId('leaveBuildingButton')
+  leaveBuildingButton: byId('leaveBuildingButton'),
+  saveSlot1Button: byId('saveSlot1Button'),
+  saveSlot2Button: byId('saveSlot2Button'),
+  loadSlot1Button: byId('loadSlot1Button'),
+  loadSlot2Button: byId('loadSlot2Button')
 };
 
 ui.versionLabel.textContent = 'v0.1.0';
@@ -77,7 +81,6 @@ let movementFrame = null;
 let pendingBuilding = null;
 let activeBuilding = null;
 let isInsideBuilding = false;
-let safeStartDone = false;
 let inventory = { food: 0, weapon: 0 };
 
 function setStatus(message, isError = false) {
@@ -130,13 +133,6 @@ async function ensureMap() {
         map.resize();
         syncMarkers();
       });
-      map.on('idle', () => {
-        ensurePlayerMarker();
-        if (!safeStartDone) {
-          relocatePlayerToSafePosition();
-          safeStartDone = true;
-        }
-      });
       map.on('error', (event) => {
         if (event?.error) {
           setStatus(`Kartenfehler: ${event.error.message}`, true);
@@ -166,7 +162,27 @@ function ensurePlayerMarker() {
   playerMarker = new window.maplibregl.Marker({ element })
     .setLngLat([center.lng, center.lat])
     .addTo(map);
-  setStatus('Klicke auf die Karte, um die Spielfigur zu bewegen.');
+  setStatus('GPS-Position wird bestimmt …');
+
+  if (!navigator.geolocation) {
+    setStatus('GPS nicht verfügbar. Klicke auf die Karte, um die Spielfigur zu bewegen.');
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      if (!playerMarker) {
+        return;
+      }
+
+      const { longitude, latitude } = position.coords;
+      playerMarker.setLngLat([longitude, latitude]);
+      map.flyTo({ center: [longitude, latitude], zoom: 14 });
+      setStatus('Klicke auf die Karte, um die Spielfigur zu bewegen.');
+    },
+    () => setStatus('GPS nicht verfügbar. Klicke auf die Karte, um die Spielfigur zu bewegen.'),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+  );
 }
 
 function movePlayerTo(destination, onComplete) {
@@ -315,6 +331,61 @@ async function addInventoryItem(type) {
     );
   } catch (error) {
     setStatus(`Inventar-Fehler: ${error.message}`, true);
+  }
+}
+
+async function saveGame(slot) {
+  if (!currentUser || !playerMarker) {
+    return;
+  }
+
+  const position = playerMarker.getLngLat();
+
+  try {
+    await setDoc(doc(db, 'users', currentUser.uid, 'saves', slot), {
+      longitude: position.lng,
+      latitude: position.lat,
+      food: inventory.food,
+      weapon: inventory.weapon,
+      savedAt: serverTimestamp()
+    });
+    setStatus(`Slot ${slot} gespeichert.`);
+  } catch (error) {
+    setStatus(`Speichern fehlgeschlagen: ${error.message}`, true);
+  }
+}
+
+async function loadGame(slot) {
+  if (!currentUser) {
+    return;
+  }
+
+  try {
+    const snapshot = await getDoc(doc(db, 'users', currentUser.uid, 'saves', slot));
+    if (!snapshot.exists()) {
+      setStatus(`Slot ${slot} ist leer.`, true);
+      return;
+    }
+
+    const data = snapshot.data();
+    inventory = {
+      food: data.food || 0,
+      weapon: data.weapon || 0
+    };
+    renderInventory();
+
+    if (playerMarker) {
+      playerMarker.setLngLat([data.longitude, data.latitude]);
+      map.flyTo({ center: [data.longitude, data.latitude], zoom: 14 });
+    }
+
+    isInsideBuilding = false;
+    activeBuilding = null;
+    updateLeaveBuildingButton();
+    await setDoc(doc(db, 'users', currentUser.uid, 'inventory', 'game'), inventory);
+    setStatus(`Slot ${slot} geladen.`);
+  } catch (error) {
+    setStatus(`Laden fehlgeschlagen: ${error.message}`, true);
   }
 }
 
@@ -698,6 +769,11 @@ ui.leaveBuildingButton.addEventListener('click', () => {
   activeBuilding = null;
   setStatus('Du verlässt das Gebäude.');
 });
+
+ui.saveSlot1Button.addEventListener('click', () => saveGame('1'));
+ui.saveSlot2Button.addEventListener('click', () => saveGame('2'));
+ui.loadSlot1Button.addEventListener('click', () => loadGame('1'));
+ui.loadSlot2Button.addEventListener('click', () => loadGame('2'));
 
 ui.locationForm.addEventListener('submit', async (event) => {
   event.preventDefault();
