@@ -72,10 +72,9 @@ function ensureMap() {
 
   if (!map) {
     map = window.L.map('map').setView([51.1657, 10.4515], 6);
-    window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png', {
+    window.L.tileLayer('https://tile.mierune.co.jp/mierune_mono/{z}/{x}/{y}.png', {
       maxZoom: 20,
-      subdomains: 'abcd',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      attribution: '&copy; <a href="https://mierune.co.jp">MIERUNE Inc.</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
     }).addTo(map);
     map.getContainer().querySelector('.leaflet-control-zoom-in')?.removeAttribute('title');
     map.getContainer().querySelector('.leaflet-control-zoom-out')?.removeAttribute('title');

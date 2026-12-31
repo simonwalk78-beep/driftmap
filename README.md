@@ -14,7 +14,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 ## Karte
 
-Die Karte verwendet beschriftungsfreie Kacheln auf OpenStreetMap-Basis. Ortsnamen und optionale Texte sind auf der Karte ausgeblendet. Die erforderlichen Quellenangaben zu OpenStreetMap und CARTO bleiben sichtbar.
+Die Karte verwendet beschriftungsfreie Kacheln von MIERUNE auf OpenStreetMap-Basis. Ortsnamen und optionale Texte sind auf der Karte ausgeblendet. Die erforderlichen Quellenangaben zu MIERUNE, OpenMapTiles und OpenStreetMap bleiben sichtbar.
 
 ## Firebase einrichten
 
@@ -40,7 +40,7 @@ Nur `simon.walk78@gmail.com` kann driftmap verwenden. Andere Google-Konten werde
 ## Lokale Checks
 
 ```bash
-node --test tests/utils.test.mjs
+node --test tests/*.test.mjs
 node --check app.mjs
 node --check utils.mjs
 ```
