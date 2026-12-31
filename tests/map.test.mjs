@@ -47,3 +47,15 @@ test('enthält Fullscreen-Menü, Inventar und Versionsanzeige', () => {
 test('Firestore-Regeln enthalten das Inventar', () => {
   assert.match(rules, /inventory/);
 });
+
+test('enthält GPS-Start und zwei Speicher-Slots', () => {
+  assert.match(app, /geolocation/);
+  assert.match(app, /saveSlot1Button/);
+  assert.match(app, /saveSlot2Button/);
+  assert.match(app, /loadSlot1Button/);
+  assert.match(app, /loadSlot2Button/);
+});
+
+test('Firestore-Regeln enthalten Speicher-Slots', () => {
+  assert.match(rules, /saves/);
+});
