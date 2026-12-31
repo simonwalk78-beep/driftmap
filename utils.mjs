@@ -71,3 +71,25 @@ export function findBuildingOnPath(start, destination, isBuilding, steps = 20) {
 
   return null;
 }
+
+export const BUILDING_OUTCOMES = [
+  { id: 'food', label: 'Nahrung gefunden', probability: 17.39 },
+  { id: 'weapon', label: 'Waffe gefunden', probability: 4.35 },
+  { id: 'nothing', label: 'Nichts gefunden', probability: 43.48 },
+  { id: 'friendly', label: 'Bewohnt und freundlich', probability: 8.7 },
+  { id: 'hostile', label: 'Bewohnt und feindlich', probability: 4.35 },
+  { id: 'locked', label: 'Verschlossen', probability: 21.73 }
+];
+
+export function selectBuildingOutcome(roll) {
+  let cumulative = 0;
+
+  for (const outcome of BUILDING_OUTCOMES) {
+    cumulative += outcome.probability;
+    if (roll < cumulative) {
+      return outcome;
+    }
+  }
+
+  return BUILDING_OUTCOMES[BUILDING_OUTCOMES.length - 1];
+}

@@ -2,10 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ALLOWED_EMAIL,
+  BUILDING_OUTCOMES,
   isAllowedUser,
   findBuildingOnPath,
   isFirebaseConfigValid,
   normalizeLocationInput,
+  selectBuildingOutcome,
   sortLocations
 } from '../utils.mjs';
 
@@ -87,4 +89,15 @@ test('gibt null zurück, wenn kein Gebäude auf dem Weg ist', () => {
     findBuildingOnPath({ lng: 0, lat: 0 }, { lng: 1, lat: 1 }, () => false),
     null
   );
+});
+
+test('normalisiert Gebäude-Wahrscheinlichkeiten auf 100 %', () => {
+  const sum = BUILDING_OUTCOMES.reduce((total, outcome) => total + outcome.probability, 0);
+  assert.ok(Math.abs(sum - 100) < 1e-9);
+});
+
+test('wählt Gebäude-Ereignisse nach Wahrscheinlichkeit', () => {
+  assert.equal(selectBuildingOutcome(0).id, 'food');
+  assert.equal(selectBuildingOutcome(17.39).id, 'weapon');
+  assert.equal(selectBuildingOutcome(99.99).id, 'locked');
 });
