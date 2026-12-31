@@ -25,6 +25,12 @@
       <span id="versionLabel">v0.1.0</span>
     </div>
 
+    <div class="inventory-bar">
+      <span>Nahrung: <span id="inventoryFood">0</span></span>
+      <span>Waffe: <span id="inventoryWeapon">0</span></span>
+      <span>Wege: <span id="movementUnits">0/20</span></span>
+    </div>
+
     <aside id="menuPanel" class="menu-panel hidden">
       <div class="menu-header">
         <h2>Menü</h2>
@@ -34,12 +40,6 @@
       <div class="menu-section">
         <span id="userEmail"></span>
         <button id="logoutButton" type="button" class="secondary">Abmelden</button>
-      </div>
-
-      <div class="menu-section">
-        <h3>Inventar</h3>
-        <p>Nahrung: <span id="inventoryFood">0</span></p>
-        <p>Waffe: <span id="inventoryWeapon">0</span></p>
       </div>
 
       <div class="menu-section">
@@ -104,6 +104,28 @@
       <div class="dialog-actions">
         <button id="buildingCancelButton" type="button" class="secondary">Nicht betreten</button>
         <button id="buildingEnterButton" type="button">Betreten</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="combatDialog">
+    <form id="combatForm">
+      <h2>Feindliche Bewohner</h2>
+      <p>Du hast eine Waffe. Willst du kämpfen oder fliehen? Flucht kostet 5 Wegeneinheiten.</p>
+      <div class="dialog-actions">
+        <button id="fleeButton" type="button" class="secondary">Fliehen</button>
+        <button id="fightButton" type="button">Kämpfen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="locationPermissionDialog">
+    <form id="locationPermissionForm">
+      <h2>Standortfreigabe</h2>
+      <p>Diese Abfrage erscheint nur einmal. Darf driftmap deine aktuelle Position für den Game-Start verwenden?</p>
+      <div class="dialog-actions">
+        <button id="locationDenyButton" type="button" class="secondary">Nicht freigeben</button>
+        <button id="locationAllowButton" type="button">Standort freigeben</button>
       </div>
     </form>
   </dialog>

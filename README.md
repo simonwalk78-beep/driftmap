@@ -6,11 +6,15 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 - Nur für das freigegebene Google-Konto nutzbar
 - Fullscreen-Karte mit Menü und Versionsanzeige
-- Inventar für Nahrung und Waffen
+- Inventar für Nahrung und Waffen, immer oben sichtbar
+- Nach 20 Wegeneinheiten wird eine Einheit Nahrung verbraucht
+- Bei feindlichen Bewohnern mit Waffe zwischen Kampf und Flucht wählen
+- Flucht kostet 5 Wegeneinheiten; ein verlorener Kampf kostet 50 % des Inventars und versetzt dich zufällig 5 km weit
 - GPS-Start beim Game-Start
-- Manuelle Speicher-Slots für Standort und Inventar
-- Spielfigur per Klick auf der Karte bewegen
+- Manuelle Speicher-Slots für Standort, Inventar und Wegeneinheiten
+- Spielfigur als Silhouette mit Rucksack von oben, per Klick bewegbar
 - Bei Gebäuden wird nach dem Betreten gefragt
+- Die Figur sucht automatisch den kürzesten Weg um Gebäude herum
 - Orte per Klick auf der OpenStreetMap-Karte markieren
 - Namen und optionale Notizen speichern
 - Orte in einer Liste anzeigen und auf der Karte finden
@@ -20,15 +24,17 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 
 ## Karte
 
-Die Karte verwendet MapLibre mit OpenFreeMap-Vektorkacheln auf OpenStreetMap-Basis. Beim Game-Start wird die GPS-Position verwendet; ohne GPS wird Berlin als Start verwendet. Der eigene Style blendet alle Textlayer aus; kleine Straßen, Wälder, Gebäude und Berggipfel bleiben sichtbar. Die erforderlichen Quellenangaben zu OpenFreeMap, OpenMapTiles und OpenStreetMap bleiben sichtbar.
+Die Karte verwendet MapLibre mit OpenFreeMap-Vektorkacheln auf OpenStreetMap-Basis. Beim Game-Start wird zuerst der neueste Speicher-Slot geladen. Existiert kein Slot, erscheint eine einmalige Standortabfrage; ohne Freigabe oder GPS wird Berlin verwendet. Der eigene Style blendet alle Textlayer aus; kleine Straßen, Wälder, Gebäude und Berggipfel bleiben sichtbar. Die erforderlichen Quellenangaben zu OpenFreeMap, OpenMapTiles und OpenStreetMap bleiben sichtbar.
 
 ## Gebäude-Ereignisse
 
-Beim Betreten eines Gebäudes werden normalisierte Wahrscheinlichkeiten verwendet: Nahrung 17,39 %, Waffe 4,35 %, nichts 43,48 %, bewohnt und freundlich 8,70 %, bewohnt und feindlich 4,35 %, verschlossen 21,73 %. Gefundenes wird im Inventar gespeichert. Das Gebäude kann über das Menü verlassen werden; bei feindlichen Bewohnern wird die Spielfigur zufällig weit weg teleportiert.
+Beim Betreten eines Gebäudes werden normalisierte Wahrscheinlichkeiten verwendet: Nahrung 17,39 %, Waffe 4,35 %, nichts 43,48 %, bewohnt und freundlich 8,70 %, bewohnt und feindlich 4,35 %, verschlossen 21,73 %. Gefundenes wird im Inventar gespeichert. Das Gebäude kann über das Menü verlassen werden.
+
+Jede ausgeführte Bewegung und das Verlassen eines Gebäudes zählt als eine Wegeneinheit. Nach 20 Wegeneinheiten wird eine Einheit Nahrung verbraucht; ohne Nahrung wird der Mangel angezeigt. Bei feindlichen Bewohnern kann mit einer Waffe gekämpft oder geflohen werden. Flucht kostet 5 Wegeneinheiten. Der Kampf verwendet einen sechsseitigen Würfel: 4–6 gewinnt, 1–3 verliert. Bei einer Niederlage wird das Inventar auf die Hälfte reduziert (ganze Einheiten, abgerundet) und die Spielfigur zufällig etwa 5 km entfernt an einer sicheren Position platziert. Ohne Waffe wird automatisch geflohen.
 
 ## Speichern
 
-Über das Menü können zwei Slots manuell gespeichert und geladen werden. Jeder Slot speichert Standort, Nahrung und Waffen.
+Über das Menü können zwei Slots manuell gespeichert und geladen werden. Jeder Slot speichert Standort, Nahrung, Waffen und Wegeneinheiten. Beim Game-Start wird automatisch der neueste Slot geladen.
 
 ## Firebase einrichten
 

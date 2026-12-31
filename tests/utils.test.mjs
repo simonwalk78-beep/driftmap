@@ -3,10 +3,17 @@ import assert from 'node:assert/strict';
 import {
   ALLOWED_EMAIL,
   BUILDING_OUTCOMES,
-  isAllowedUser,
+  consumeMovementUnits,
+  featureContainsPoint,
+  FLEE_MOVEMENT_COST,
   findBuildingOnPath,
+  findPathAroundObstacles,
+  isAllowedUser,
+  isCombatWon,
   isFirebaseConfigValid,
   normalizeLocationInput,
+  reduceInventory,
+  rollCombatDice,
   selectBuildingOutcome,
   sortLocations
 } from '../utils.mjs';
@@ -100,4 +107,83 @@ test('wählt Gebäude-Ereignisse nach Wahrscheinlichkeit', () => {
   assert.equal(selectBuildingOutcome(0).id, 'food');
   assert.equal(selectBuildingOutcome(17.39).id, 'weapon');
   assert.equal(selectBuildingOutcome(99.99).id, 'locked');
+});
+
+test('verbraucht nach 20 Wegeneinheiten eine Einheit Nahrung', () => {
+  assert.deepEqual(consumeMovementUnits({ food: 2, movementUnits: 19 }, 1), {
+    food: 1,
+    movementUnits: 0,
+    foodConsumed: 1,
+    foodShortage: false
+  });
+  assert.equal(FLEE_MOVEMENT_COST, 5);
+  assert.deepEqual(consumeMovementUnits({ food: 1, movementUnits: 18 }, FLEE_MOVEMENT_COST), {
+    food: 0,
+    movementUnits: 3,
+    foodConsumed: 1,
+    foodShortage: false
+  });
+});
+
+test('verbraucht keine negative Nahrung und meldet einen Mangel', () => {
+  const result = consumeMovementUnits({ food: 0, movementUnits: 19 }, 1);
+  assert.equal(result.food, 0);
+  assert.equal(result.foodConsumed, 0);
+  assert.equal(result.foodShortage, true);
+});
+
+test('halbiert beim Kampfverlust Nahrung und Waffen', () => {
+  assert.deepEqual(reduceInventory({ food: 5, weapon: 3 }), { food: 2, weapon: 1 });
+  assert.deepEqual(reduceInventory({ food: 1, weapon: 1 }), { food: 0, weapon: 0 });
+});
+
+test('verwendet einen sechsseitigen Kampfwürfel mit 50 Prozent Gewinnchance', () => {
+  assert.equal(rollCombatDice(() => 0), 1);
+  assert.equal(rollCombatDice(() => 0.99), 6);
+  assert.equal(isCombatWon(3), false);
+  assert.equal(isCombatWon(4), true);
+  assert.equal(isCombatWon(6), true);
+});
+
+test('erkennt Punkte in Polygon- und MultiPolygon-Gebäuden', () => {
+  const polygonFeature = {
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]]
+    }
+  };
+  assert.equal(featureContainsPoint(polygonFeature, 1, 1), true);
+  assert.equal(featureContainsPoint(polygonFeature, 3, 3), false);
+
+  const multiFeature = {
+    geometry: {
+      type: 'MultiPolygon',
+      coordinates: [
+        polygonFeature.geometry.coordinates,
+        [[[10, 10], [12, 10], [12, 12], [10, 12], [10, 10]]]
+      ]
+    }
+  };
+  assert.equal(featureContainsPoint(multiFeature, 11, 11), true);
+});
+
+test('findet einen Weg um ein Gebäude herum', () => {
+  const isBlocked = (lng, lat) => lng >= 4 && lng <= 6 && lat >= -0.4 && lat <= 0.4;
+  const path = findPathAroundObstacles(
+    { lng: 0, lat: 0 },
+    { lng: 10, lat: 0 },
+    isBlocked,
+    { maxCells: 20, minCellSize: 0.5 }
+  );
+
+  assert.ok(path);
+  assert.ok(path.some((point) => point.lat > 0.4 || point.lat < -0.4));
+  assert.equal(path.some((point) => isBlocked(point.lng, point.lat)), false);
+});
+
+test('gibt null zurück, wenn kein Weg möglich ist', () => {
+  assert.equal(
+    findPathAroundObstacles({ lng: 0, lat: 0 }, { lng: 1, lat: 1 }, () => true),
+    null
+  );
 });
