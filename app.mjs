@@ -72,10 +72,13 @@ function ensureMap() {
 
   if (!map) {
     map = window.L.map('map').setView([51.1657, 10.4515], 6);
-    window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'
+    window.L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}.png', {
+      maxZoom: 20,
+      subdomains: 'abcd',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende &copy; <a href="https://carto.com/attributions">CARTO</a>'
     }).addTo(map);
+    map.getContainer().querySelector('.leaflet-control-zoom-in')?.removeAttribute('title');
+    map.getContainer().querySelector('.leaflet-control-zoom-out')?.removeAttribute('title');
     map.on('click', handleMapClick);
   }
 
@@ -123,7 +126,6 @@ function focusLocation(location) {
   }
 
   map.setView([location.latitude, location.longitude], Math.max(map.getZoom(), 12));
-  markers.get(location.id)?.openTooltip();
 }
 
 async function handleMarkerDrag(id, marker) {
@@ -173,12 +175,6 @@ function syncMarkers() {
       markers.set(location.id, marker);
     } else {
       marker.setLatLng([location.latitude, location.longitude]);
-    }
-
-    if (marker.getTooltip()) {
-      marker.setTooltipContent(location.name);
-    } else {
-      marker.bindTooltip(location.name);
     }
   }
 }
