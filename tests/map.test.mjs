@@ -35,6 +35,7 @@ test('enthält keine Karten-Tooltips', () => {
 
 test('enthält Spielfigur und Gebäude-Dialog', () => {
   assert.match(app, /player-marker/);
+  assert.match(app, /<svg/);
   assert.match(app, /buildingDialog/);
   assert.match(app, /findBuildingOnPath/);
 });

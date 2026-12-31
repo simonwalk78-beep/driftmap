@@ -9,7 +9,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 - Inventar für Nahrung und Waffen, immer oben sichtbar
 - GPS-Start beim Game-Start
 - Manuelle Speicher-Slots für Standort und Inventar
-- Spielfigur per Klick auf der Karte bewegen
+- Spielfigur als Silhouette mit Rucksack von oben, per Klick bewegbar
 - Bei Gebäuden wird nach dem Betreten gefragt
 - Orte per Klick auf der OpenStreetMap-Karte markieren
 - Namen und optionale Notizen speichern

@@ -562,3 +562,18 @@ dialog::backdrop {
     top: 64px;
   }
 }
+
+.player-marker {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.player-marker svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

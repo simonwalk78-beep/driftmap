@@ -165,6 +165,13 @@ function ensurePlayerMarker() {
   const element = document.createElement('div');
   element.className = 'player-marker';
   element.setAttribute('aria-label', 'Spielfigur');
+  element.innerHTML = `
+    <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="10" y="12" width="12" height="14" rx="3" fill="#8ea3b0"/>
+      <ellipse cx="16" cy="19" rx="7" ry="9" fill="#0b0d10" stroke="#8ea3b0" stroke-width="1.5"/>
+      <circle cx="16" cy="8" r="4.5" fill="#0b0d10" stroke="#8ea3b0" stroke-width="1.5"/>
+      <path d="M12 15v8M20 15v8" stroke="#0b0d10" stroke-width="1.5"/>
+    </svg>`;
   const center = map.getCenter();
   playerMarker = new window.maplibregl.Marker({ element })
     .setLngLat([center.lng, center.lat])
