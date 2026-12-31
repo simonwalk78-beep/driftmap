@@ -20,6 +20,19 @@ export function isFirebaseConfigValid(config) {
   });
 }
 
+export function getGeolocationErrorMessage(error) {
+  if (error?.code === 1) {
+    return 'Standortfreigabe verweigert. Erlaube den Standortzugriff in den Browser-Einstellungen und versuche es erneut.';
+  }
+  if (error?.code === 2) {
+    return 'GPS-Position nicht verfügbar. Prüfe GPS-Empfang und sichere Verbindung.';
+  }
+  if (error?.code === 3) {
+    return 'GPS-Zeitüberschreitung. Prüfe den GPS-Empfang und versuche es erneut.';
+  }
+  return error?.message ? `GPS-Fehler: ${error.message}` : 'Unbekannter GPS-Fehler.';
+}
+
 export function normalizeLocationInput(input) {
   const name = String(input.name ?? '').trim();
   const note = String(input.note ?? '').trim();

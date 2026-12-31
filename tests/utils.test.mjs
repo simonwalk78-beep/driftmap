@@ -8,6 +8,7 @@ import {
   FLEE_MOVEMENT_COST,
   findBuildingOnPath,
   findPathAroundObstacles,
+  getGeolocationErrorMessage,
   isAllowedUser,
   isCombatWon,
   isFirebaseConfigValid,
@@ -35,6 +36,13 @@ test('lehnt Platzhalter und unvollständige Firebase-Konfiguration ab', () => {
     appId: 'YOUR_APP_ID'
   }), false);
   assert.equal(isFirebaseConfigValid({ projectId: 'mapdrifter' }), false);
+});
+
+test('übersetzt GPS-Fehlercodes in verständliche Diagnosemeldungen', () => {
+  assert.match(getGeolocationErrorMessage({ code: 1 }), /Standortfreigabe verweigert/);
+  assert.match(getGeolocationErrorMessage({ code: 2 }), /nicht verfügbar/);
+  assert.match(getGeolocationErrorMessage({ code: 3 }), /Zeitüberschreitung/);
+  assert.match(getGeolocationErrorMessage({ message: 'Testfehler' }), /Testfehler/);
 });
 
 test('erlaubt das freigegebene Google-Konto', () => {

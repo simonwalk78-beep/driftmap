@@ -10,7 +10,8 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 - Nach 20 Wegeneinheiten wird eine Einheit Nahrung verbraucht
 - Bei feindlichen Bewohnern mit Waffe zwischen Kampf und Flucht wählen
 - Flucht kostet 5 Wegeneinheiten; ein verlorener Kampf kostet 50 % des Inventars und versetzt dich zufällig 5 km weit
-- GPS-Start beim Game-Start
+- GPS-Start beim Game-Start mit detaillierter Fehlerdiagnose und manuellem GPS-Test
+- Debug-Interface mit GPS-, Karten- und Spielwerten sowie Ereignisprotokoll
 - Manuelle Speicher-Slots für Standort, Inventar und Wegeneinheiten
 - Spielfigur als Silhouette mit Rucksack von oben, per Klick bewegbar
 - Bei Gebäuden wird nach dem Betreten gefragt
@@ -21,6 +22,10 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 - Namen, Notizen und Position über den Marker bearbeiten
 - Orte löschen
 - Firestore-Speicherung getrennt pro Google-Konto
+
+## Debug-Interface
+
+Über **Menü → Debug öffnen** werden GPS-Berechtigung, GPS-Status, Koordinaten, Genauigkeit, Fehlercodes, Kartenposition, Inventar und Wegeneinheiten angezeigt. **GPS jetzt bestimmen** startet eine zusätzliche Abfrage auch dann, wenn ein Speicher-Slot geladen wurde. Das Ereignisprotokoll hält die letzten 200 Status-, GPS-, Karten-, Speicher-, Gebäude- und Kampfereignisse fest und kann geleert werden. Firebase-Konfiguration und Zugangsdaten werden nicht angezeigt. GPS benötigt eine sichere Verbindung (HTTPS oder localhost) und die Browser-Standortfreigabe.
 
 ## Karte
 
