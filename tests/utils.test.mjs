@@ -4,7 +4,9 @@ import {
   ALLOWED_EMAIL,
   BUILDING_OUTCOMES,
   consumeMovementUnits,
+  createFeatureIndex,
   featureContainsPoint,
+  featureIndexContainsPoint,
   FLEE_MOVEMENT_COST,
   findBuildingOnPath,
   findPathAroundObstacles,
@@ -167,6 +169,19 @@ test('erkennt Punkte in Polygon- und MultiPolygon-Gebäuden', () => {
   assert.equal(featureContainsPoint(multiFeature, 11, 11), true);
 });
 
+test('indexiert Gebäudepolygone für schnelle Punkttests', () => {
+  const feature = {
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[[0, 0], [2, 0], [2, 2], [0, 2], [0, 0]]]
+    }
+  };
+  const index = createFeatureIndex([feature]);
+  assert.equal(featureIndexContainsPoint(index, 1, 1), true);
+  assert.equal(featureIndexContainsPoint(index, 3, 1), false);
+  assert.equal(featureIndexContainsPoint(index, 1, 3), false);
+});
+
 test('findet einen Weg um ein Gebäude herum', () => {
   const isBlocked = (lng, lat) => lng >= 4 && lng <= 6 && lat >= -0.4 && lat <= 0.4;
   const path = findPathAroundObstacles(
@@ -178,6 +193,30 @@ test('findet einen Weg um ein Gebäude herum', () => {
 
   assert.ok(path);
   assert.ok(path.some((point) => point.lat > 0.4 || point.lat < -0.4));
+  assert.equal(path.some((point) => isBlocked(point.lng, point.lat)), false);
+  for (let index = 1; index < path.length; index++) {
+    for (let step = 0; step <= 100; step++) {
+      const progress = step / 100;
+      const lng = path[index - 1].lng +
+        (path[index].lng - path[index - 1].lng) * progress;
+      const lat = path[index - 1].lat +
+        (path[index].lat - path[index - 1].lat) * progress;
+      assert.equal(isBlocked(lng, lat), false);
+    }
+  }
+});
+
+test('findet auch um Gebäude außerhalb des engen Startrasters', () => {
+  const isBlocked = (lng, lat) =>
+    lng >= 0.004 && lng <= 0.006 && lat >= -0.001 && lat <= 0.001;
+  const path = findPathAroundObstacles(
+    { lng: 0, lat: 0 },
+    { lng: 0.01, lat: 0 },
+    isBlocked
+  );
+
+  assert.ok(path);
+  assert.ok(path.some((point) => point.lat > 0.001 || point.lat < -0.001));
   assert.equal(path.some((point) => isBlocked(point.lng, point.lat)), false);
 });
 

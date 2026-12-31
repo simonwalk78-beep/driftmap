@@ -19,7 +19,8 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
 import {
   consumeMovementUnits,
-  featureContainsPoint,
+  createFeatureIndex,
+  featureIndexContainsPoint,
   FLEE_MOVEMENT_COST,
   findPathAroundObstacles,
   isAllowedUser,
@@ -300,20 +301,65 @@ function movePlayerAlongPath(path, onComplete) {
     return;
   }
 
-  let index = 0;
+  if (movementFrame) {
+    cancelAnimationFrame(movementFrame);
+    movementFrame = null;
+  }
 
-  function next() {
-    if (index >= path.length - 1) {
-      if (onComplete) onComplete();
+  if (path.length === 1) {
+    if (onComplete) onComplete();
+    return;
+  }
+
+  const distances = [0];
+  let totalDistance = 0;
+  for (let index = 1; index < path.length; index++) {
+    totalDistance += Math.hypot(
+      path[index].lng - path[index - 1].lng,
+      path[index].lat - path[index - 1].lat
+    );
+    distances.push(totalDistance);
+  }
+
+  if (totalDistance === 0) {
+    if (onComplete) onComplete();
+    return;
+  }
+
+  const startTime = performance.now();
+  const duration = Math.min(1800, Math.max(350, (path.length - 1) * 45));
+
+  function step(now) {
+    const progress = Math.min(1, (now - startTime) / duration);
+    const targetDistance = totalDistance * progress;
+    let segment = 1;
+    while (segment < distances.length - 1 && distances[segment] < targetDistance) {
+      segment += 1;
+    }
+
+    const segmentStart = distances[segment - 1];
+    const segmentLength = distances[segment] - segmentStart;
+    const localProgress = segmentLength === 0
+      ? 1
+      : (targetDistance - segmentStart) / segmentLength;
+    const start = path[segment - 1];
+    const end = path[segment];
+    const lng = start.lng + (end.lng - start.lng) * localProgress;
+    const lat = start.lat + (end.lat - start.lat) * localProgress;
+    playerMarker.setLngLat([lng, lat]);
+
+    if (progress < 1) {
+      movementFrame = requestAnimationFrame(step);
       return;
     }
 
-    const destination = path[index + 1];
-    index += 1;
-    movePlayerTo(destination, next);
+    movementFrame = null;
+    if (onComplete) {
+      onComplete();
+    }
   }
 
-  next();
+  movementFrame = requestAnimationFrame(step);
 }
 
 function getBuildingFeatures() {
@@ -329,7 +375,24 @@ function getBuildingFeatures() {
     return [];
   }
 
-  return map.queryRenderedFeatures({ layers: layerIds });
+  const renderedFeatures = map.queryRenderedFeatures({ layers: layerIds });
+  if (typeof map.querySourceFeatures !== 'function') {
+    return renderedFeatures;
+  }
+
+  try {
+    const sourceFeatures = map.querySourceFeatures('openmaptiles', { sourceLayer: 'building' });
+    const features = new Map();
+    for (const feature of [...renderedFeatures, ...sourceFeatures]) {
+      const key = feature.id ?? JSON.stringify(feature.geometry);
+      if (!features.has(key)) {
+        features.set(key, feature);
+      }
+    }
+    return [...features.values()];
+  } catch {
+    return renderedFeatures;
+  }
 }
 
 function offsetPosition(position, angle, distanceMeters) {
@@ -642,9 +705,11 @@ function handleMapClick(event) {
   }
 
   const start = playerMarker.getLngLat();
-  const buildingFeatures = getBuildingFeatures();
-  const destinationBlocked = buildingFeatures.some((feature) =>
-    featureContainsPoint(feature, destination.lng, destination.lat)
+  const buildingIndex = createFeatureIndex(getBuildingFeatures());
+  const destinationBlocked = featureIndexContainsPoint(
+    buildingIndex,
+    destination.lng,
+    destination.lat
   );
 
   if (destinationBlocked) {
@@ -658,7 +723,7 @@ function handleMapClick(event) {
   const path = findPathAroundObstacles(
     start,
     destination,
-    (lng, lat) => buildingFeatures.some((feature) => featureContainsPoint(feature, lng, lat))
+    (lng, lat) => featureIndexContainsPoint(buildingIndex, lng, lat)
   );
 
   if (!path) {

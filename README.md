@@ -14,7 +14,7 @@ Statische Karten-App mit OpenStreetMap, Google-Login über Firebase Authenticati
 - Manuelle Speicher-Slots für Standort, Inventar und Wegeneinheiten
 - Spielfigur als Silhouette mit Rucksack von oben, per Klick bewegbar
 - Bei Gebäuden wird nach dem Betreten gefragt
-- Die Figur sucht automatisch den kürzesten Weg um Gebäude herum
+- Die Figur findet mit optimierter A*-Suche und geglätteten Wegpunkten einen Weg um Gebäude
 - Orte per Klick auf der OpenStreetMap-Karte markieren
 - Namen und optionale Notizen speichern
 - Orte in einer Liste anzeigen und auf der Karte finden
