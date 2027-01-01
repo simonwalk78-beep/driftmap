@@ -50,6 +50,13 @@ test('enthält Fullscreen-Menü, Inventar und Versionsanzeige', () => {
   assert.match(html, /inventory-bar/);
 });
 
+test('nutzt Gebäudeindex und zeitlich begrenzte Weganimation', () => {
+  assert.match(app, /querySourceFeatures/);
+  assert.match(app, /createFeatureIndex/);
+  assert.match(app, /featureIndexContainsPoint/);
+  assert.match(app, /Math\.min\(1800/);
+});
+
 test('enthält Kampf-, Flucht- und Verlustlogik', () => {
   assert.match(app, /combatDialog/);
   assert.match(app, /fightButton/);
